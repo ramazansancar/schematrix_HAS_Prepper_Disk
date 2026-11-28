@@ -30,6 +30,19 @@ RUN set -eu; \
     mkdir /out; \
     tar -xzf /tmp/kiwix.tar.gz -C /out --strip-components=1 "${d}/kiwix-serve" "${d}/kiwix-manage"
 
+# ---------------------------------------------------------------- yönetim paneli (Go) / admin panel (Go)
+# Derleyicinin kendi mimarisinde çalışır, hedef mimariye çapraz derler (QEMU gerekmez).
+# Runs on the build machine's architecture and cross-compiles for the target (no QEMU needed).
+FROM --platform=$BUILDPLATFORM golang:1.27.3-alpine3.24 AS admin
+ARG TARGETARCH
+ARG TARGETVARIANT
+WORKDIR /src
+COPY admin/ ./
+# Derlemeden önce testler / tests before the build
+RUN go vet ./... && go test ./...
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} GOARM=${TARGETVARIANT#v} \
+    go build -trimpath -ldflags "-s -w" -o /out/has-admin .
+
 # ---------------------------------------------------------------- imaj / image
 FROM alpine:3.24.4
 # apk upgrade: taban imajdan sonra çıkan güvenlik düzeltmeleri her derlemede gelir.
@@ -42,6 +55,7 @@ RUN apk upgrade --no-cache \
  && adduser -D -H -u 1000 -s /sbin/nologin has
 
 COPY --from=kiwix --chmod=0755 /out/kiwix-serve /out/kiwix-manage /usr/local/bin/
+COPY --from=admin --chmod=0755 /out/has-admin /usr/local/bin/has-admin
 COPY config/ /opt/has/config/
 COPY scripts/ /opt/has/scripts/
 COPY www/ /opt/has/www/

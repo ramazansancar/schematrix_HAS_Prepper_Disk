@@ -21,6 +21,9 @@ mkdir -p /library/zims/content /library/www/html/home
 su-exec has kiwix-serve --library --monitorLibrary --address=127.0.0.1 --port=8081 \
   --urlRootLocation=/kiwix "$LIB" &
 su-exec has nginx -e stderr -g 'daemon off;' &
+# Yönetim paneli root çalışır, çünkü indirme betiği root ister; yalnız 127.0.0.1'de, nginx arkasında dinler.
+# The admin panel runs as root because the download script requires it; it only listens on 127.0.0.1 behind nginx.
+HAS_REPO=/opt/has has-admin &
 
 # Biri durursa konteyner de durur, Docker yeniden başlatır (restart: unless-stopped).
 # If either process stops, the container stops and Docker restarts it (restart: unless-stopped).

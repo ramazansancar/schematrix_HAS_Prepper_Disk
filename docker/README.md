@@ -7,7 +7,7 @@ Raspberry Pi'si olmayanlar için: HAS ana sayfası, acil durum sayfası ve Kiwix
 **Platformlar:** `linux/amd64`, `linux/arm64` (Pi 3/4/5 64 bit), `linux/arm/v7` ve `linux/arm/v6` (32 bit Pi, Pi Zero), `linux/386`.
 
 **İmajda olanlar:** ana sayfa (`www/home`), Kiwix (`kiwix-serve` 3.8.2), içerik indirme (`scripts/download-content.sh`, aynı `config/content.conf` listesi) ve çevrimdışı doğrulama (`scripts/verify-content.sh`).
-**Olmayanlar:** Wi-Fi hotspot, captive portal, Kolibri, harita, IIAB yönetim paneli. Bunlar Pi kurulumunda (`install.sh`) var. Docker'da cihazınızın kendi ağı kullanılır.
+**Olmayanlar:** Wi-Fi hotspot, captive portal, Kolibri, harita, IIAB yönetim paneli (yerine HAS yönetim paneli var). Bunlar Pi kurulumunda (`install.sh`) var. Docker'da cihazınızın kendi ağı kullanılır.
 
 ### Kullanım
 
@@ -26,6 +26,14 @@ Ana sayfa: `http://<cihaz-ip>:8080/home/`. İndirme bitince Kiwix yeni içeriği
 - **Güncelleme:** `docker compose pull && docker compose up -d`.
 - **Kendiniz derlemek için:** `docker compose up -d --build`.
 
+### Yönetim paneli
+
+`http://<cihaz-ip>:8080/admin/`: disk ve ZIM durumu, `config/content.conf` listesinden seçip indirme (ilerleme sayfada görünür), doğrulama, silme. Türkçe ve İngilizce.
+
+- **İlk kurulum:** ilk açılışta kurulum kodu kayıtlara yazılır (`docker compose logs has`); kodu bilen kişi yönetici hesabını oluşturur. Repoda varsayılan şifre yok.
+- **Şifre sıfırlama:** `docker compose exec has has-admin reset-password <ad>` yeni şifreyi yazar.
+- Giriş POST gövdesiyle yapılır, oturum çerezi `HttpOnly` + `SameSite=Strict`; 5 hatalı denemeden sonra bekleme süresi uzar. Panel betikleri çağırır, kendisi indirme yapmaz.
+
 ### Güvenlik
 
 - Taban imaj Alpine 3.24.4 (sürüme sabit); Kiwix resmî statik ikili dosyaları sürüm + SHA-256 ile doğrulanıyor.
@@ -40,7 +48,7 @@ For people without a Raspberry Pi: the HAS homepage, the emergency page and Kiwi
 **Platforms:** `linux/amd64`, `linux/arm64` (64-bit Pi 3/4/5), `linux/arm/v7` and `linux/arm/v6` (32-bit Pi, Pi Zero), `linux/386`.
 
 **Included:** homepage (`www/home`), Kiwix (`kiwix-serve` 3.8.2), content download (`scripts/download-content.sh`, same `config/content.conf` list) and offline verification (`scripts/verify-content.sh`).
-**Not included:** Wi-Fi hotspot, captive portal, Kolibri, maps, IIAB admin console. These come with the Pi install (`install.sh`). With Docker the device's own network is used.
+**Not included:** Wi-Fi hotspot, captive portal, Kolibri, maps, IIAB admin console (the HAS admin panel replaces it). These come with the Pi install (`install.sh`). With Docker the device's own network is used.
 
 ### Usage
 
@@ -58,6 +66,14 @@ Homepage: `http://<device-ip>:8080/home/`. Kiwix picks up new content without a 
 - **Verify:** `docker compose exec has /opt/has/scripts/verify-content.sh`.
 - **Update:** `docker compose pull && docker compose up -d`.
 - **Build it yourself:** `docker compose up -d --build`.
+
+### Admin panel
+
+`http://<device-ip>:8080/admin/`: disk and ZIM status, pick items from `config/content.conf` and download them (progress shown on the page), verify, delete. Turkish and English.
+
+- **First run:** a setup code is written to the logs on first start (`docker compose logs has`); whoever has the code creates the admin account. No default password in the repo.
+- **Password reset:** `docker compose exec has has-admin reset-password <name>` prints a new password.
+- Login uses a POST body, the session cookie is `HttpOnly` + `SameSite=Strict`, and the wait grows after 5 failed attempts. The panel runs the scripts; it does not download anything itself.
 
 ### Security
 

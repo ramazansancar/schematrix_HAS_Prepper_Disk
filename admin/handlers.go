@@ -1,0 +1,444 @@
+package main
+
+// HTTP uçları. Sayfa tek HTML (web/index.html); veri JSON uçlarından gelir.
+// HTTP endpoints. The page is one HTML file (web/index.html); data comes from the JSON endpoints.
+
+import (
+	"bufio"
+	"crypto/subtle"
+	"embed"
+	"encoding/json"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"syscall"
+	"time"
+)
+
+//go:embed web/index.html
+var webFS embed.FS
+
+const cookieName = "has_admin"
+
+type app struct {
+	cfg  config
+	st   *store
+	ses  *sessions
+	lim  *limiter
+	work *job
+}
+
+func newApp(cfg config, st *store) *app {
+	return &app{cfg: cfg, st: st,
+		ses:  &sessions{m: map[string]session{}},
+		lim:  &limiter{m: map[string]*attempts{}},
+		work: newJob(cfg.data)}
+}
+
+func (a *app) routes() http.Handler {
+	p := a.cfg.prefix
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET "+p+"/{$}", a.page)
+	mux.HandleFunc("GET "+p, func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, p+"/", http.StatusFound) })
+	mux.HandleFunc("GET "+p+"/api/session", a.sessionInfo)
+	mux.HandleFunc("POST "+p+"/api/setup", a.post(a.setup))
+	mux.HandleFunc("POST "+p+"/api/login", a.post(a.login))
+	mux.HandleFunc("POST "+p+"/api/logout", a.post(a.logout))
+	mux.HandleFunc("GET "+p+"/api/status", a.auth(a.status))
+	mux.HandleFunc("GET "+p+"/api/job", a.auth(a.jobStatus))
+	mux.HandleFunc("POST "+p+"/api/download", a.post(a.auth(a.download)))
+	mux.HandleFunc("POST "+p+"/api/verify", a.post(a.auth(a.verify)))
+	mux.HandleFunc("POST "+p+"/api/delete", a.post(a.auth(a.remove)))
+	mux.HandleFunc("POST "+p+"/api/job/stop", a.post(a.auth(a.stopJob)))
+	return headers(mux)
+}
+
+func headers(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
+		h.ServeHTTP(w, r)
+	})
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(v)
+}
+
+// Hata yanıtı: {"error_code": "...", "message": "..."}. Sayfa error_code'a göre seçili dilde metin gösterir
+// (web/index.html, T.*.errors); message İngilizce açıklamadır (curl, kayıt, yeni istemciler için).
+// Error response: {"error_code": "...", "message": "..."}. The page localizes by error_code
+// (web/index.html, T.*.errors); message is a plain English explanation (for curl, logs, other clients).
+var errorMessages = map[string]string{
+	"json_required":      "The request body must be JSON.",
+	"cross_origin":       "Requests from another origin are not allowed.",
+	"login_required":     "Log in first.",
+	"setup_done":         "Setup is already done.",
+	"bad_request":        "Bad request.",
+	"wrong_setup_code":   "Wrong setup code.",
+	"wrong_login":        "Wrong user name or password.",
+	"too_many_attempts":  "Too many attempts; try again later.",
+	"content_unreadable": "Could not read config/content.conf.",
+	"choose_content":     "Choose content to download.",
+	"not_in_list":        "This item is not in config/content.conf.",
+	"invalid_file":       "Invalid file name.",
+	"file_not_found":     "File not found.",
+	"busy":               "Another job is running.",
+	"invalid_name":       "User name must be 2-32 characters: letters, digits, . _ -",
+	"short_password":     "Password must be at least 10 characters.",
+	"server_error":       "Server error.",
+}
+
+func fail(w http.ResponseWriter, status int, code string) {
+	writeJSON(w, status, map[string]string{"error_code": code, "message": errorMessages[code]})
+}
+
+func failWait(w http.ResponseWriter, d time.Duration) {
+	writeJSON(w, http.StatusTooManyRequests, map[string]any{
+		"error_code": "too_many_attempts", "message": errorMessages["too_many_attempts"], "wait": int(d.Seconds())})
+}
+
+// clientIP: nginx arkasındayken (bağlantı 127.0.0.1'den) X-Real-IP'ye güvenilir.
+// clientIP: X-Real-IP is trusted only when the connection comes from nginx on 127.0.0.1.
+func clientIP(r *http.Request) string {
+	host, _, _ := net.SplitHostPort(r.RemoteAddr)
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		if x := r.Header.Get("X-Real-IP"); x != "" {
+			return x
+		}
+	}
+	return host
+}
+
+// post: veri değiştiren her istek JSON gövdeli ve aynı kaynaktan olmalı (CSRF'e karşı).
+// post: every data-changing request must carry a JSON body and come from the same origin (against CSRF).
+func (a *app) post(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+			fail(w, http.StatusUnsupportedMediaType, "json_required")
+			return
+		}
+		if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
+			fail(w, http.StatusForbidden, "cross_origin")
+			return
+		}
+		if o := r.Header.Get("Origin"); o != "" {
+			if u, err := url.Parse(o); err != nil || u.Host != r.Host {
+				fail(w, http.StatusForbidden, "cross_origin")
+				return
+			}
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+		next(w, r)
+	}
+}
+
+func (a *app) currentUser(r *http.Request) (string, bool) {
+	c, err := r.Cookie(cookieName)
+	if err != nil {
+		return "", false
+	}
+	return a.ses.get(c.Value)
+}
+
+func (a *app) auth(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := a.currentUser(r); !ok {
+			fail(w, http.StatusUnauthorized, "login_required")
+			return
+		}
+		next(w, r)
+	}
+}
+
+func (a *app) page(w http.ResponseWriter, r *http.Request) {
+	b, _ := webFS.ReadFile("web/index.html")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(b)
+}
+
+// ---------------------------------------------------------------- oturum / session
+
+func (a *app) sessionInfo(w http.ResponseWriter, r *http.Request) {
+	u, _ := a.currentUser(r)
+	writeJSON(w, 200, map[string]any{"setup": !a.st.hasUsers(), "user": u})
+}
+
+type credentials struct {
+	User     string `json:"user"`
+	Password string `json:"password"`
+	Code     string `json:"code"`
+}
+
+func (a *app) setCookie(w http.ResponseWriter, r *http.Request, user string) {
+	http.SetCookie(w, &http.Cookie{
+		Name: cookieName, Value: a.ses.create(user), Path: a.cfg.prefix,
+		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: r.TLS != nil,
+		MaxAge: int(sessionTTL.Seconds()),
+	})
+}
+
+func (a *app) setup(w http.ResponseWriter, r *http.Request) {
+	ip := clientIP(r)
+	if d := a.lim.blocked(ip); d > 0 {
+		failWait(w, d)
+		return
+	}
+	if a.st.hasUsers() {
+		fail(w, http.StatusConflict, "setup_done")
+		return
+	}
+	var c credentials
+	if err := json.NewDecoder(r.Body).Decode(&c); err != nil {
+		fail(w, http.StatusBadRequest, "bad_request")
+		return
+	}
+	code, err := setupCode(a.cfg.data)
+	if err != nil || subtle.ConstantTimeCompare([]byte(strings.TrimSpace(c.Code)), []byte(code)) != 1 {
+		a.lim.fail(ip)
+		fail(w, http.StatusForbidden, "wrong_setup_code")
+		return
+	}
+	if err := a.st.setPassword(c.User, c.Password); err != nil {
+		fail(w, http.StatusBadRequest, errCode(err))
+		return
+	}
+	os.Remove(filepath.Join(a.cfg.data, "setup-code"))
+	a.lim.ok(ip)
+	a.setCookie(w, r, c.User)
+	writeJSON(w, 200, map[string]string{"user": c.User})
+}
+
+func (a *app) login(w http.ResponseWriter, r *http.Request) {
+	ip := clientIP(r)
+	if d := a.lim.blocked(ip); d > 0 {
+		failWait(w, d)
+		return
+	}
+	var c credentials
+	if err := json.NewDecoder(r.Body).Decode(&c); err != nil {
+		fail(w, http.StatusBadRequest, "bad_request")
+		return
+	}
+	if !a.st.check(c.User, c.Password) {
+		a.lim.fail(ip)
+		fail(w, http.StatusUnauthorized, "wrong_login")
+		return
+	}
+	a.lim.ok(ip)
+	a.setCookie(w, r, c.User)
+	writeJSON(w, 200, map[string]string{"user": c.User})
+}
+
+func (a *app) logout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(cookieName); err == nil {
+		a.ses.drop(c.Value)
+	}
+	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: a.cfg.prefix, MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+// ---------------------------------------------------------------- içerik / content
+
+type contentItem struct {
+	Folder    string `json:"folder"`
+	Prefix    string `json:"prefix"`
+	Note      string `json:"note"`
+	Installed string `json:"installed,omitempty"`
+	Size      int64  `json:"size,omitempty"`
+	line      string
+}
+
+var zimName = regexp.MustCompile(`^[A-Za-z0-9._-]+\.zim$`)
+
+// readContent config/content.conf'u okur (betikle aynı biçim: klasör, ön ek, # not).
+// readContent reads config/content.conf (same format as the script: folder, prefix, # note).
+func (a *app) readContent() ([]contentItem, error) {
+	f, err := os.Open(filepath.Join(a.cfg.repo, "config", "content.conf"))
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	var items []contentItem
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		line := strings.TrimRight(sc.Text(), "\r")
+		body, note, _ := strings.Cut(line, "#")
+		fields := strings.Fields(body)
+		if len(fields) < 2 {
+			continue
+		}
+		items = append(items, contentItem{Folder: fields[0], Prefix: fields[1], Note: strings.TrimSpace(note), line: line})
+	}
+	return items, sc.Err()
+}
+
+type zimFile struct {
+	Name   string `json:"name"`
+	Size   int64  `json:"size"`
+	Sha256 bool   `json:"sha256"`
+}
+
+func (a *app) zims() []zimFile {
+	entries, _ := os.ReadDir(a.cfg.zimDir())
+	var out []zimFile
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".zim") {
+			continue
+		}
+		fi, err := e.Info()
+		if err != nil {
+			continue
+		}
+		_, err = os.Stat(filepath.Join(a.cfg.zimDir(), e.Name()+".sha256"))
+		out = append(out, zimFile{Name: e.Name(), Size: fi.Size(), Sha256: err == nil})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+func (a *app) status(w http.ResponseWriter, r *http.Request) {
+	var st syscall.Statfs_t
+	disk := map[string]uint64{}
+	if syscall.Statfs(a.cfg.library, &st) == nil {
+		disk["total"] = st.Blocks * uint64(st.Bsize)
+		disk["free"] = st.Bavail * uint64(st.Bsize)
+	}
+	zims := a.zims()
+	items, err := a.readContent()
+	if err != nil {
+		fail(w, 500, "content_unreadable")
+		return
+	}
+	for i := range items {
+		for _, z := range zims {
+			if strings.HasPrefix(z.Name, items[i].Prefix+"_") {
+				items[i].Installed, items[i].Size = z.Name, z.Size
+			}
+		}
+	}
+	var services map[string]any
+	if b, err := os.ReadFile(filepath.Join(a.cfg.library, "www", "html", "home", "services.json")); err == nil {
+		json.Unmarshal(b, &services)
+	}
+	writeJSON(w, 200, map[string]any{
+		"checked":  time.Now().Format(time.RFC3339),
+		"disk":     disk,
+		"zims":     zims,
+		"content":  items,
+		"services": services,
+	})
+}
+
+func (a *app) jobStatus(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, a.work.state()) }
+
+func (a *app) script(name string) string { return filepath.Join(a.cfg.repo, "scripts", name) }
+
+// download yalnız content.conf'taki satırları seçtirir; kullanıcıdan gelen metin betiğe gitmez.
+// download only lets you pick lines from content.conf; no user-supplied text reaches the script.
+func (a *app) download(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Prefixes []string `json:"prefixes"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Prefixes) == 0 {
+		fail(w, http.StatusBadRequest, "choose_content")
+		return
+	}
+	items, err := a.readContent()
+	if err != nil {
+		fail(w, 500, "content_unreadable")
+		return
+	}
+	want := map[string]bool{}
+	for _, p := range req.Prefixes {
+		want[p] = true
+	}
+	var lines []string
+	for _, it := range items {
+		if want[it.Prefix] {
+			lines = append(lines, it.line)
+		}
+	}
+	if len(lines) != len(want) {
+		fail(w, http.StatusBadRequest, "not_in_list")
+		return
+	}
+	tmp, err := os.CreateTemp(a.cfg.data, "secim-*.conf")
+	if err != nil {
+		fail(w, 500, "server_error")
+		return
+	}
+	tmp.WriteString(strings.Join(lines, "\n") + "\n")
+	tmp.Close()
+	if err := a.work.start("download", func() { os.Remove(tmp.Name()) }, "bash", a.script("download-content.sh"), tmp.Name()); err != nil {
+		os.Remove(tmp.Name())
+		fail(w, http.StatusConflict, errCode(err))
+		return
+	}
+	writeJSON(w, 202, map[string]bool{"started": true})
+}
+
+func (a *app) verify(w http.ResponseWriter, r *http.Request) {
+	if err := a.work.start("verify", nil, "bash", a.script("verify-content.sh"), a.cfg.zimDir()); err != nil {
+		fail(w, http.StatusConflict, errCode(err))
+		return
+	}
+	writeJSON(w, 202, map[string]bool{"started": true})
+}
+
+func (a *app) remove(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		File string `json:"file"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || !zimName.MatchString(req.File) {
+		fail(w, http.StatusBadRequest, "invalid_file")
+		return
+	}
+	if a.work.state().Running {
+		fail(w, http.StatusConflict, "busy")
+		return
+	}
+	p := filepath.Join(a.cfg.zimDir(), req.File)
+	if _, err := os.Stat(p); err != nil {
+		fail(w, http.StatusNotFound, "file_not_found")
+		return
+	}
+	if err := os.Remove(p); err != nil {
+		fail(w, 500, "server_error")
+		return
+	}
+	os.Remove(p + ".sha256")
+	lib := env("KIWIX_LIB_CMD", "iiab-make-kiwix-lib")
+	if path, err := exec.LookPath(lib); err == nil {
+		a.work.start("library", nil, path)
+	}
+	writeJSON(w, 200, map[string]string{"removed": req.File})
+}
+
+func (a *app) stopJob(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, map[string]bool{"stopped": a.work.stop()})
+}
+
+// errCode bilinen hataları sabit koda çevirir. / maps known errors to fixed codes.
+func errCode(err error) string {
+	switch err {
+	case errBusy:
+		return "busy"
+	case errInvalidName:
+		return "invalid_name"
+	case errShortPassword:
+		return "short_password"
+	}
+	return "server_error"
+}
