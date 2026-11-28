@@ -50,7 +50,7 @@
 <body>
 <div class="bar">
   <a class="home" href="/home/" data-title="home"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M3 11.5 12 3l9 8.5V21h-6.5v-6h-5v6H3z"/></svg><span class="l" data-t="home"></span></a>
-  <a href="/kiwix/" data-title="library"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M3 4h4v16H3zm6 0h4v16H9zm6.2 1.3 3.9-1 3.9 15.4-3.9 1z"/></svg><span class="l" data-t="library"></span></a>
+  <a id="lib" href="#library" data-title="library"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M3 4h4v16H3zm6 0h4v16H9zm6.2 1.3 3.9-1 3.9 15.4-3.9 1z"/></svg><span class="l" data-t="library"></span></a>
   <a id="book" href="#" data-title="book"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M5 3h14v2.5H5zm7 4.5 6.5 6.5h-4.3V21H9.8v-7H5.5z"/></svg><span class="l" data-t="book"></span></a>
   <select id="books" aria-label="Kaynak / Source"></select>
   <span class="br" aria-hidden="true"></span>
@@ -119,7 +119,11 @@ function setCurrent(name){
 }
 
 /* Adres çubuğundaki # → çerçevedeki Kiwix adresi / hash → Kiwix address in the frame */
+/* #library: Kiwix'in kitaplık sayfası, HAS çubuğuyla. ?has=1, Docker'daki nginx'in /kiwix/ → okuyucu
+   yönlendirmesini atlatır (çerçeve içinde döngü olmasın). / #library: Kiwix's library page with the HAS bar.
+   ?has=1 skips the Docker nginx /kiwix/ → reader redirect (no loop inside the frame). */
 function hashToSrc(h){
+  if (h === "library" || h.startsWith("library?")) return K + "/?has=1" + (h.length > 8 ? "#" + h.slice(8) : "");
   if (h.startsWith("search?")) return K + "/search?" + h.slice(7);
   return K + "/content/" + h;
 }
@@ -127,7 +131,8 @@ function open(h){
   if (!h) return;
   frame.hidden = false; $("msg").hidden = true;
   if (frame.dataset.h !== h) { frame.dataset.h = h; frame.src = hashToSrc(h); }
-  if (h.startsWith("search?")) setCurrent(new URLSearchParams(h.slice(7)).get("books.name") || "");
+  if (h === "library" || h.startsWith("library?")) setCurrent("");
+  else if (h.startsWith("search?")) setCurrent(new URLSearchParams(h.slice(7)).get("books.name") || "");
   else setCurrent(h.split("/")[0]);
 }
 
@@ -136,6 +141,30 @@ function open(h){
 frame.addEventListener("load", () => {
   let loc;
   try { loc = frame.contentWindow.location; } catch(e) { return; }
+  // Kitaplıkta bir kitaba tıklanınca (Kiwix /viewer#kitap bağlantısı) okuyucuda aç; sayfa içeriği
+  // sonradan yüklendiği için tıklama belge düzeyinde yakalanır.
+  // A click on a book in the library (Kiwix's /viewer#book link) opens it in the reader; the list is
+  // built later by script, so the click is caught at document level.
+  if (loc.pathname === K + "/" || loc.pathname === K) {
+    frame.contentDocument.addEventListener("click", ev => {
+      const a = ev.target.closest && ev.target.closest("a[href]");
+      if (!a) return;
+      const m = a.getAttribute("href").match(/\/viewer#(.+)$/);
+      if (m) { ev.preventDefault(); location.hash = decodeURIComponent(m[1]); }
+    }, true);
+    // Kiwix kitaplık sayfasının karanlık teması yok; karanlık temada renkleri ters çevir (resimler korunur).
+    // Kiwix's library page has no dark theme; in dark mode invert its colours (images kept as they are).
+    if (matchMedia("(prefers-color-scheme: dark)").matches && !frame.contentDocument.getElementById("has-dark")) {
+      const st = frame.contentDocument.createElement("style");
+      st.id = "has-dark";
+      st.textContent = "html{filter:invert(.9) hue-rotate(180deg);background:#fff}img,svg,picture,video{filter:invert(1) hue-rotate(180deg)}";
+      frame.contentDocument.head.appendChild(st);
+    }
+    if (!location.hash.slice(1).startsWith("library")) history.replaceState(null, "", "#library");
+    setCurrent("");
+    try { document.title = (frame.contentDocument.title || "Kiwix") + " · HAS_PrepperDisk"; } catch(e) {}
+    return;
+  }
   let h = "";
   if (loc.pathname.startsWith(K + "/content/")) h = decodeURI(loc.pathname.slice(K.length + 9)) + loc.hash;
   else if (loc.pathname === K + "/search") h = "search" + loc.search;
