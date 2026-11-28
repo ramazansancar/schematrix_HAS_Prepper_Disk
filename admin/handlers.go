@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -121,23 +120,26 @@ func clientIP(r *http.Request) string {
 	return host
 }
 
-// post: veri değiştiren her istek JSON gövdeli ve aynı kaynaktan olmalı (CSRF'e karşı).
-// post: every data-changing request must carry a JSON body and come from the same origin (against CSRF).
+// post: veri değiştiren isteklere CSRF koruması. Kutunun adresine (IP, port, box.lan, captive portal)
+// hiç bakılmaz: afette kutuya hangi adresle ulaşıldığı belli olmaz, adres karşılaştırması meşru isteği
+// reddedebilir. Koruma üç katman: (1) gövde JSON olmalı; başka bir site JSON gönderirse tarayıcı önce
+// OPTIONS sorar, panel CORS izni vermediği için istek hiç gitmez. (2) Tarayıcının kendi bildirdiği
+// Sec-Fetch-Site: yalnız "cross-site" reddedilir. (3) Oturum çerezi SameSite=Strict.
+//
+// post: CSRF protection for data-changing requests. The box's address (IP, port, box.lan, captive portal)
+// is never compared: in a disaster you cannot know which address people use, and comparing it could
+// reject a legitimate request. Three layers instead: (1) JSON body; a cross-site JSON request needs a
+// CORS preflight the panel never grants. (2) The browser's own Sec-Fetch-Site: only "cross-site" is
+// refused. (3) SameSite=Strict session cookie.
 func (a *app) post(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
 			fail(w, http.StatusUnsupportedMediaType, "json_required")
 			return
 		}
-		if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
+		if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
 			fail(w, http.StatusForbidden, "cross_origin")
 			return
-		}
-		if o := r.Header.Get("Origin"); o != "" {
-			if u, err := url.Parse(o); err != nil || u.Host != r.Host {
-				fail(w, http.StatusForbidden, "cross_origin")
-				return
-			}
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 		next(w, r)
