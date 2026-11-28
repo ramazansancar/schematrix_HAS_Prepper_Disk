@@ -35,7 +35,7 @@ type app struct {
 
 func newApp(cfg config, st *store) *app {
 	return &app{cfg: cfg, st: st,
-		ses:  &sessions{m: map[string]session{}},
+		ses:  newSessions(filepath.Join(cfg.data, "sessions.json")),
 		lim:  &limiter{m: map[string]*attempts{}},
 		work: newJob(cfg.data)}
 }
@@ -147,12 +147,23 @@ func (a *app) post(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// currentUser: oturum geçerli mi ve şifre oturum açıldıktan sonra değişmedi mi.
+// currentUser: is the session valid and was the password not changed after it was opened.
 func (a *app) currentUser(r *http.Request) (string, bool) {
 	c, err := r.Cookie(cookieName)
 	if err != nil {
 		return "", false
 	}
-	return a.ses.get(c.Value)
+	s, ok := a.ses.get(c.Value)
+	if !ok {
+		return "", false
+	}
+	changed, exists := a.st.changedAt(s.User)
+	if !exists || s.Created.Before(changed) {
+		a.ses.drop(c.Value)
+		return "", false
+	}
+	return s.User, true
 }
 
 func (a *app) auth(next http.HandlerFunc) http.HandlerFunc {

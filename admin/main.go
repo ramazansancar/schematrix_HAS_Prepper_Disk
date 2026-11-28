@@ -7,7 +7,7 @@
 // Kullanım / usage:
 //
 //	has-admin                        sunucuyu başlat / start the server
-//	has-admin reset-password <ad>    şifreyi sıfırla, yeni şifreyi yaz / reset the password, print the new one
+//	has-admin reset-password <ad> [--stdin]  şifreyi sıfırla: rastgele ya da girdiden / reset: random or from stdin
 //	has-admin setup-code             ilk kurulum kodunu göster / show the first-run setup code
 //
 // Ayarlar ortam değişkenleriyle / settings via environment variables:
@@ -20,11 +20,13 @@
 package main
 
 import (
+	"bufio"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -66,15 +68,25 @@ func main() {
 	if len(args) > 0 {
 		switch args[0] {
 		case "reset-password":
-			if len(args) != 2 {
-				log.Fatal("kullanım / usage: has-admin reset-password <kullanıcı / user>")
+			// --stdin: yeni şifre standart girdiden okunur (ekrana yazılmaz); yoksa rastgele üretilir.
+			// --stdin: the new password is read from standard input (not printed); otherwise a random one is made.
+			if len(args) < 2 || len(args) > 3 || (len(args) == 3 && args[2] != "--stdin") {
+				log.Fatal("kullanım / usage: has-admin reset-password <kullanıcı / user> [--stdin]")
 			}
-			pw := randomPassword()
+			pw, show := randomPassword(), true
+			if len(args) == 3 {
+				line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+				pw, show = strings.TrimRight(line, "\r\n"), false
+			}
 			if err := st.setPassword(args[1], pw); err != nil {
 				log.Fatalf("HATA / ERROR: %v", err)
 			}
-			fmt.Printf("Yeni şifre / new password (%s): %s\n", args[1], pw)
-			fmt.Println("Açık oturumlar panel yeniden başlayınca kapanır / open sessions end when the panel restarts")
+			if show {
+				fmt.Printf("Yeni şifre / new password (%s): %s\n", args[1], pw)
+			} else {
+				fmt.Printf("Şifre değişti / password changed (%s)\n", args[1])
+			}
+			fmt.Println("Bu kullanıcının açık oturumları kapandı / this user's open sessions were closed")
 			return
 		case "setup-code":
 			if st.hasUsers() {

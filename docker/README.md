@@ -31,7 +31,8 @@ Ana sayfa: `http://<cihaz-ip>:8080/home/`. İndirme bitince Kiwix yeni içeriği
 `http://<cihaz-ip>:8080/admin/`: disk ve ZIM durumu, `config/content.conf` listesinden seçip indirme (ilerleme sayfada görünür), doğrulama, silme. Türkçe ve İngilizce.
 
 - **İlk kurulum:** ilk açılışta kurulum kodu kayıtlara yazılır (`docker compose logs has`); kodu bilen kişi yönetici hesabını oluşturur. Repoda varsayılan şifre yok.
-- **Şifre sıfırlama:** `docker compose exec has has-admin reset-password <ad>` yeni şifreyi yazar.
+- **Şifre sıfırlama:** `docker compose exec has has-admin reset-password <ad>` rastgele yeni şifre üretip yazar; kendi şifreniz için `echo 'yeni-sifre' | docker compose exec -T has has-admin reset-password <ad> --stdin`. Şifre değişince o kullanıcının açık oturumları kapanır.
+- **Oturumlar** kutuda saklanır (`/library/has-admin/sessions.json`, yalnız root okur, içinde çerez değil özeti var): konteyner ya da kutu yeniden başlayınca oturum kapanmaz (12 saat geçerli).
 - Giriş POST gövdesiyle yapılır, oturum çerezi `HttpOnly` + `SameSite=Strict`; 5 hatalı denemeden sonra bekleme süresi uzar. Panel betikleri çağırır, kendisi indirme yapmaz.
 
 ### Güvenlik
@@ -72,7 +73,8 @@ Homepage: `http://<device-ip>:8080/home/`. Kiwix picks up new content without a 
 `http://<device-ip>:8080/admin/`: disk and ZIM status, pick items from `config/content.conf` and download them (progress shown on the page), verify, delete. Turkish and English.
 
 - **First run:** a setup code is written to the logs on first start (`docker compose logs has`); whoever has the code creates the admin account. No default password in the repo.
-- **Password reset:** `docker compose exec has has-admin reset-password <name>` prints a new password.
+- **Password reset:** `docker compose exec has has-admin reset-password <name>` prints a new random password; to set your own: `echo 'new-password' | docker compose exec -T has has-admin reset-password <name> --stdin`. Changing a password ends that user's open sessions.
+- **Sessions** are stored on the box (`/library/has-admin/sessions.json`, root-only, holds a hash, not the cookie), so they survive a restart of the container or box (valid for 12 hours).
 - Login uses a POST body, the session cookie is `HttpOnly` + `SameSite=Strict`, and the wait grows after 5 failed attempts. The panel runs the scripts; it does not download anything itself.
 
 ### Security

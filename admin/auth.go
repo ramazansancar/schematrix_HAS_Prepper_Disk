@@ -10,6 +10,7 @@ import (
 	"crypto/subtle"
 	"encoding/base32"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os"
@@ -27,23 +28,53 @@ type user struct {
 	Salt string `json:"salt"`
 	Hash string `json:"hash"`
 	Iter int    `json:"iter"`
+	// Şifrenin son değiştiği an; bundan önce açılmış oturumlar geçersiz. / last password change; older sessions are invalid.
+	Changed time.Time `json:"changed"`
 }
 
 type store struct {
 	mu    sync.Mutex
 	path  string
+	mtime time.Time
 	Users []user `json:"users"`
 }
 
 func (s *store) load() error {
-	b, err := os.ReadFile(s.path)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.loadLocked()
+}
+
+func (s *store) loadLocked() error {
+	fi, err := os.Stat(s.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	return json.Unmarshal(b, s)
+	b, err := os.ReadFile(s.path)
+	if err != nil {
+		return err
+	}
+	var fresh store
+	if err := json.Unmarshal(b, &fresh); err != nil {
+		return err
+	}
+	s.Users, s.mtime = fresh.Users, fi.ModTime()
+	return nil
+}
+
+// refreshLocked dosyayı her seferinde yeniden okur (birkaç yüz bayt): başka süreçten yapılan değişiklik
+// (ör. has-admin reset-password) panel yeniden başlamadan geçerli olur. Değişiklik zamanına güvenilmez;
+// FAT/exFAT gibi dosya sistemlerinde 2 saniyelik çözünürlük değişikliği gizleyebilir.
+// refreshLocked re-reads the file every time (a few hundred bytes), so a change from another process
+// (e.g. has-admin reset-password) applies without restarting the panel. Modification times are not
+// trusted: FAT/exFAT's 2-second resolution could hide a change.
+func (s *store) refreshLocked() {
+	if _, err := os.Stat(s.path); err == nil {
+		s.loadLocked()
+	}
 }
 
 func (s *store) saveLocked() error {
@@ -55,13 +86,34 @@ func (s *store) saveLocked() error {
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, s.path)
+	if err := os.Rename(tmp, s.path); err != nil {
+		return err
+	}
+	if fi, err := os.Stat(s.path); err == nil {
+		s.mtime = fi.ModTime()
+	}
+	return nil
 }
 
 func (s *store) hasUsers() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.refreshLocked()
 	return len(s.Users) > 0
+}
+
+// changedAt kullanıcının şifresinin son değiştiği an; kullanıcı yoksa ok=false.
+// changedAt is when the user's password last changed; ok=false if the user does not exist.
+func (s *store) changedAt(name string) (time.Time, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.refreshLocked()
+	for _, u := range s.Users {
+		if u.Name == name {
+			return u.Changed, true
+		}
+	}
+	return time.Time{}, false
 }
 
 func hashPassword(pw string, salt []byte, iter int) ([]byte, error) {
@@ -101,9 +153,11 @@ func (s *store) setPassword(name, pw string) error {
 	if err != nil {
 		return err
 	}
-	u := user{Name: name, Salt: base64.StdEncoding.EncodeToString(salt), Hash: base64.StdEncoding.EncodeToString(h), Iter: pbkdf2Iter}
+	u := user{Name: name, Salt: base64.StdEncoding.EncodeToString(salt), Hash: base64.StdEncoding.EncodeToString(h),
+		Iter: pbkdf2Iter, Changed: time.Now().UTC()}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.refreshLocked()
 	for i := range s.Users {
 		if s.Users[i].Name == name {
 			s.Users[i] = u
@@ -116,6 +170,7 @@ func (s *store) setPassword(name, pw string) error {
 
 func (s *store) check(name, pw string) bool {
 	s.mu.Lock()
+	s.refreshLocked()
 	var u *user
 	for i := range s.Users {
 		if s.Users[i].Name == name {
@@ -170,47 +225,93 @@ func setupCode(dir string) (string, error) {
 
 // ---------------------------------------------------------------- oturumlar / sessions
 
+// Oturumlar kutuda dosyada tutulur (sessions.json, 0600): kutu ya da konteyner yeniden başlayınca
+// oturum kapanmaz. Dosyada çerezdeki anahtar değil, SHA-256 özeti durur; dosyayı okuyan oturum çalamaz.
+// Şifre değişince (panelden ya da has-admin reset-password ile) o kullanıcının eski oturumları geçersiz olur.
+//
+// Sessions are kept on the box in a file (sessions.json, 0600), so they survive a restart of the box or
+// container. The file holds the SHA-256 of the cookie token, not the token, so reading it does not let
+// anyone take over a session. Changing a password (in the panel or with has-admin reset-password)
+// invalidates that user's older sessions.
 type sessions struct {
-	mu sync.Mutex
-	m  map[string]session
+	mu   sync.Mutex
+	path string
+	m    map[string]session
 }
 
 type session struct {
-	user    string
-	expires time.Time
+	User    string    `json:"user"`
+	Created time.Time `json:"created"`
+	Expires time.Time `json:"expires"`
 }
 
 const sessionTTL = 12 * time.Hour
+
+func tokenKey(t string) string {
+	h := sha256.Sum256([]byte(t))
+	return hex.EncodeToString(h[:])
+}
+
+func newSessions(path string) *sessions {
+	s := &sessions{path: path, m: map[string]session{}}
+	if path != "" {
+		if b, err := os.ReadFile(path); err == nil {
+			json.Unmarshal(b, &s.m)
+		}
+	}
+	return s
+}
+
+func (s *sessions) saveLocked() {
+	if s.path == "" {
+		return
+	}
+	now := time.Now()
+	for k, v := range s.m {
+		if now.After(v.Expires) {
+			delete(s.m, k)
+		}
+	}
+	b, err := json.Marshal(s.m)
+	if err != nil {
+		return
+	}
+	tmp := s.path + ".tmp"
+	if os.WriteFile(tmp, b, 0o600) == nil {
+		os.Rename(tmp, s.path)
+	}
+}
 
 func (s *sessions) create(user string) string {
 	t := randomToken(32)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	now := time.Now()
-	for k, v := range s.m {
-		if now.After(v.expires) {
-			delete(s.m, k)
-		}
-	}
-	s.m[t] = session{user: user, expires: now.Add(sessionTTL)}
+	now := time.Now().UTC()
+	s.m[tokenKey(t)] = session{User: user, Created: now, Expires: now.Add(sessionTTL)}
+	s.saveLocked()
 	return t
 }
 
-func (s *sessions) get(t string) (string, bool) {
+func (s *sessions) get(t string) (session, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	v, ok := s.m[t]
-	if !ok || time.Now().After(v.expires) {
-		delete(s.m, t)
-		return "", false
+	k := tokenKey(t)
+	v, ok := s.m[k]
+	if !ok || time.Now().After(v.Expires) {
+		if ok {
+			delete(s.m, k)
+			s.saveLocked()
+		}
+		return session{}, false
 	}
-	return v.user, true
+	return v, true
 }
 
 func (s *sessions) drop(t string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	delete(s.m, t)
+	delete(s.m, tokenKey(t))
+	s.saveLocked()
 }
 
 // ---------------------------------------------------------------- giriş sınırı / login limit
