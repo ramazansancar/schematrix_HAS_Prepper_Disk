@@ -1,5 +1,5 @@
 # shellcheck shell=bash disable=SC2034  # services.sh içine alınır / sourced by services.sh
-# IIAB haritası (osm-vector-maps): /maps → /library/www/osm-vector-maps/viewer
-# IIAB map (osm-vector-maps): /maps → /library/www/osm-vector-maps/viewer
+# IIAB haritası /maps: yeni IIAB Maps (/library/www/maps) ya da eski osm-vector-maps.
+# IIAB map at /maps: the newer IIAB Maps (/library/www/maps) or the older osm-vector-maps.
 label_tr="Harita"; label_en="Map"; url="/maps"
-check(){ [ -d /library/www/osm-vector-maps/viewer ]; }
+check(){ [ -f /library/www/maps/index.html ] || [ -d /library/www/osm-vector-maps/viewer ]; }
