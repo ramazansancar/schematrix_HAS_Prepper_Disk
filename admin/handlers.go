@@ -87,6 +87,7 @@ var errorMessages = map[string]string{
 	"bad_request":        "Bad request.",
 	"wrong_setup_code":   "Wrong setup code.",
 	"wrong_login":        "Wrong user name or password.",
+	"wrong_password":     "Wrong password.",
 	"too_many_attempts":  "Too many attempts; try again later.",
 	"content_unreadable": "Could not read config/content.conf.",
 	"choose_content":     "Choose content to download.",
@@ -399,14 +400,31 @@ func (a *app) verify(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 202, map[string]bool{"started": true})
 }
 
+// remove silmeden önce oturumdaki kullanıcının şifresini yeniden ister; şifre sunucuda doğrulanır,
+// yanlış denemeler giriş ile aynı sınıra takılır.
+// remove asks for the logged-in user's password again before deleting; it is checked on the server
+// and wrong attempts count towards the same limit as logins.
 func (a *app) remove(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		File string `json:"file"`
+		File     string `json:"file"`
+		Password string `json:"password"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || !zimName.MatchString(req.File) {
 		fail(w, http.StatusBadRequest, "invalid_file")
 		return
 	}
+	ip := clientIP(r)
+	if d := a.lim.blocked(ip); d > 0 {
+		failWait(w, d)
+		return
+	}
+	user, _ := a.currentUser(r)
+	if req.Password == "" || !a.st.check(user, req.Password) {
+		a.lim.fail(ip)
+		fail(w, http.StatusForbidden, "wrong_password")
+		return
+	}
+	a.lim.ok(ip)
 	if a.work.state().Running {
 		fail(w, http.StatusConflict, "busy")
 		return
