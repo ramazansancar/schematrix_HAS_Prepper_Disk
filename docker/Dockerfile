@@ -76,5 +76,5 @@ WORKDIR /opt/has
 VOLUME /library
 EXPOSE 8080
 HEALTHCHECK --interval=60s --timeout=5s --start-period=20s \
-  CMD curl -fsS -o /dev/null http://127.0.0.1:8080/home/ || exit 1
+  CMD ["/bin/sh", "-c", "curl -fsS -o /dev/null http://127.0.0.1:8080/home/ || exit 1"]
 ENTRYPOINT ["/sbin/tini", "-g", "--", "has-entrypoint"]

@@ -1,8 +1,9 @@
 name: Docker
 
-# Çok mimarili imajı derler, dener ve GitHub Container Registry'ye (ghcr.io) gönderir.
-# Builds, tests and pushes the multi-architecture image to GitHub Container Registry (ghcr.io).
-# PR'larda yalnız derlenir ve denenir, gönderilmez. / On pull requests it is only built and tested.
+# Çok mimarili imajı derler, her mimaride dener (docker/test.sh) ve GitHub Container Registry'ye (ghcr.io) gönderir.
+# Builds the multi-architecture image, tests it on every platform (docker/test.sh) and pushes it to ghcr.io.
+# Gönderim yalnız tüm testler geçince. PR'larda yalnız derlenir ve denenir.
+# Pushing happens only after every test passes. On pull requests it is only built and tested.
 # Haftalık derleme Alpine güvenlik düzeltmelerini imaja alır. / The weekly build picks up Alpine security fixes.
 
 on:
@@ -13,6 +14,7 @@ on:
       - 'docker/**'
       - 'admin/**'
       - 'scripts/services.sh'
+      - 'scripts/services.d/**'
       - 'scripts/install-homepage.sh'
       - 'compose.yaml'
       - '.dockerignore'
@@ -26,6 +28,7 @@ on:
       - 'docker/**'
       - 'admin/**'
       - 'scripts/services.sh'
+      - 'scripts/services.d/**'
       - 'scripts/install-homepage.sh'
       - 'compose.yaml'
       - '.dockerignore'
@@ -49,7 +52,85 @@ env:
   PLATFORMS: linux/amd64,linux/arm64,linux/arm/v7,linux/arm/v6,linux/386
 
 jobs:
-  image:
+  lint:
+    name: Dockerfile + compose
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: hadolint
+        run: docker run --rm -i hadolint/hadolint:v2.15.1 < docker/Dockerfile
+
+      - name: compose.yaml
+        run: docker compose -f compose.yaml config --quiet
+
+  test:
+    name: Test ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # amd64: ayrıca gerçek indirme (~15 MB) ve compose ile açılış / also a real download (~15 MB) and a compose start
+          - { platform: linux/amd64, scope: amd64, runner: ubuntu-latest, qemu: false, full: true }
+          # arm64 GitHub'ın ARM makinesinde, emülasyonsuz / on GitHub's ARM runner, no emulation
+          - { platform: linux/arm64, scope: arm64, runner: ubuntu-24.04-arm, qemu: false, full: false }
+          - { platform: linux/arm/v7, scope: armv7, runner: ubuntu-latest, qemu: true, full: false }
+          - { platform: linux/arm/v6, scope: armv6, runner: ubuntu-latest, qemu: true, full: false }
+          - { platform: linux/386, scope: '386', runner: ubuntu-latest, qemu: false, full: false }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        if: matrix.qemu
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Derle / build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          platforms: ${{ matrix.platform }}
+          load: true
+          tags: has-disk:ci
+          no-cache: ${{ github.event_name == 'schedule' }}
+          cache-from: type=gha,scope=${{ matrix.scope }}
+          cache-to: type=gha,scope=${{ matrix.scope }},mode=max
+
+      - name: İmaj testi / image test
+        env:
+          HAS_TEST_TIMEOUT: '600'
+          HAS_TEST_LOGS: ${{ runner.temp }}/container.log
+          PLATFORM: ${{ matrix.platform }}
+          DOWNLOAD: ${{ matrix.full && '1' || '' }}
+        run: bash docker/test.sh has-disk:ci --platform "$PLATFORM" ${DOWNLOAD:+--download}
+
+      - name: compose ile açılış / start with compose
+        if: matrix.full
+        run: |
+          docker tag has-disk:ci ghcr.io/schematrix/has-disk:latest
+          mkdir -p "$RUNNER_TEMP/compose-library"
+          export HAS_PORT=18091 HAS_LIBRARY="$RUNNER_TEMP/compose-library"
+          docker compose -p has-ci up -d --no-build --pull never --wait --wait-timeout 240
+          curl -fsS -o /dev/null http://127.0.0.1:18091/home/
+          curl -fsS http://127.0.0.1:18091/admin/api/session | grep -q '"setup":true'
+          test -s "$HAS_LIBRARY/www/html/home/services.json"
+          docker compose -p has-ci logs
+          docker compose -p has-ci down
+
+      - name: Kayıtlar / logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: container-log-${{ matrix.scope }}
+          path: ${{ runner.temp }}/container.log
+          if-no-files-found: ignore
+
+  publish:
+    name: Yayımla / publish
+    needs: [lint, test]
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -65,34 +146,6 @@ jobs:
         id: name
         run: echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/has-disk" >> "$GITHUB_OUTPUT"
 
-      - name: Dene (amd64) / test (amd64)
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: docker/Dockerfile
-          load: true
-          tags: has-disk:ci
-          no-cache: ${{ github.event_name == 'schedule' }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Duman testi / smoke test
-        run: |
-          mkdir -p "$RUNNER_TEMP/library"
-          docker run -d --name has -p 8080:8080 -v "$RUNNER_TEMP/library:/library" \
-            --read-only --tmpfs /tmp --cap-drop ALL --cap-add SETUID --cap-add SETGID \
-            --cap-add DAC_OVERRIDE --security-opt no-new-privileges:true has-disk:ci
-          for i in $(seq 1 30); do curl -fsS -o /dev/null http://127.0.0.1:8080/home/ && break; sleep 1; done
-          curl -fsS -o /dev/null http://127.0.0.1:8080/home/
-          curl -fsS -o /dev/null http://127.0.0.1:8080/home/acil.html
-          curl -fsS -o /dev/null http://127.0.0.1:8080/kiwix/
-          curl -fsS -o /dev/null 'http://127.0.0.1:8080/kiwix/catalog/v2/entries?count=-1'
-          curl -fsS http://127.0.0.1:8080/admin/api/session | grep -q '"setup":true'
-          docker logs has 2>&1 | grep -q 'first-run setup code'
-          test "$(docker exec has stat -c %U /proc/$(docker exec has pgrep -o kiwix-serve))" = has
-          docker logs has
-          docker rm -f has
-
       - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         id: meta
         with:
@@ -103,23 +156,27 @@ jobs:
             type=sha,format=short
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        if: github.event_name != 'pull_request'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Test işlerinin önbelleği kullanılır: denenen katmanlar yayımlanır.
+      # Uses the test jobs' cache: the layers that were tested are the ones published.
       - name: Tüm mimariler / all platforms
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: docker/Dockerfile
           platforms: ${{ env.PLATFORMS }}
-          push: ${{ github.event_name != 'pull_request' }}
+          push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           sbom: true
           provenance: mode=max
-          no-cache: ${{ github.event_name == 'schedule' }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: |
+            type=gha,scope=amd64
+            type=gha,scope=arm64
+            type=gha,scope=armv7
+            type=gha,scope=armv6
+            type=gha,scope=386

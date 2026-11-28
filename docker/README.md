@@ -42,6 +42,18 @@ Ana sayfa: `http://<cihaz-ip>:8080/home/`. İndirme bitince Kiwix yeni içeriği
 - `kiwix-serve` ve `nginx` root olmayan `has` kullanıcısıyla çalışır; kök dosya sistemi salt okunur, yetkilerin hepsi düşürülür (yalnız kullanıcı değişimi ve `/library`'ye yazma için üç yetki kalır), erişim kaydı tutulmaz.
 - Kiwix yalnız konteyner içinde (127.0.0.1) dinler, dışarıya nginx üzerinden açılır.
 
+### Test
+
+`docker/test.sh` imajı `compose.yaml`'daki güvenlik ayarlarıyla açıp dener: ana sayfa ve yönlendirmeler, `services.json`, Kiwix, ilk kurulum, giriş, CSRF, hatalı girdiler, yeniden başlatmada oturum ve kullanıcının kalması, komut satırından şifre sıfırlama, süreçlerin root olmaması, yalnız 8080'in dışa açık olması, salt okunur kök, hatalı denemede bekleme. `--download` panelden küçük bir ZIM indirip doğrular ve siler (internet ister).
+
+```sh
+docker build -f docker/Dockerfile -t has-disk:test .
+docker/test.sh has-disk:test --download
+docker/test.sh has-disk:arm --platform linux/arm/v7   # QEMU ile / with QEMU
+```
+
+GitHub Actions her PR'da beş mimarinin hepsini ayrı ayrı derleyip bu betikle dener (arm64 ARM makinede, arm/v7 ve arm/v6 QEMU ile); amd64'te ayrıca indirme ve `compose.yaml` ile açılış denenir; hadolint ve `docker compose config` çalışır. İmaj yalnız bütün testler geçince yayımlanır.
+
 ## English
 
 For people without a Raspberry Pi: the HAS homepage, the emergency page and Kiwix (Wikipedia and other ZIM archives) in one container. Runs on a laptop, desktop, NAS, old PC or a Pi.
@@ -83,3 +95,15 @@ Homepage: `http://<device-ip>:8080/home/`. Kiwix picks up new content without a 
 - `apk upgrade` runs on every build and GitHub Actions rebuilds the image weekly, so security fixes get in.
 - `kiwix-serve` and `nginx` run as the non-root `has` user; the root filesystem is read-only, all capabilities are dropped except three (switching user and writing to `/library`), no access log.
 - Kiwix only listens inside the container (127.0.0.1) and is exposed through nginx.
+
+### Tests
+
+`docker/test.sh` starts the image with the hardening from `compose.yaml` and checks: homepage and redirects, `services.json`, Kiwix, first-run setup, login, CSRF, bad input, sessions and users surviving a restart, CLI password reset, no process running as root, only port 8080 exposed, read-only root, the wait after failed attempts. `--download` downloads a small ZIM through the panel, verifies and deletes it (needs internet).
+
+```sh
+docker build -f docker/Dockerfile -t has-disk:test .
+docker/test.sh has-disk:test --download
+docker/test.sh has-disk:arm --platform linux/arm/v7   # with QEMU
+```
+
+On every PR, GitHub Actions builds each of the five platforms separately and runs this script (arm64 on an ARM runner, arm/v7 and arm/v6 under QEMU); amd64 also runs the download and a start with `compose.yaml`; hadolint and `docker compose config` run too. The image is published only after all tests pass.
