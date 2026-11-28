@@ -88,8 +88,12 @@ while read -r folder prefix _; do
   sizetxt="boyut bilinmiyor / size unknown"; [ -n "$size" ] && sizetxt="$((size / 1024 / 1024)) MB"
   echo ">> $latest indiriliyor / downloading ($sizetxt)"
   df -h "$DEST" | tail -1
-  if ! wget -c --progress=dot:giga -O "$DEST/$latest.part" "$url" < /dev/null; then
-    echo "!! $latest indirilemedi / download failed (tekrar çalıştır / re-run to resume)"; failed=1; continue
+  # curl -C -: yarım dosyadan devam eder; dosya zaten tamsa indirme atlanır.
+  # curl -C -: resumes the partial file; skipped when the file is already complete.
+  if [ -z "$size" ] || [ "$have" != "$size" ]; then
+    if ! curl -fL -C - --retry 5 --retry-delay 10 --progress-bar -o "$DEST/$latest.part" "$url" < /dev/null; then
+      echo "!! $latest indirilemedi / download failed (tekrar çalıştır / re-run to resume)"; failed=1; continue
+    fi
   fi
 
   # SHA-256 doğrulama / verification
