@@ -52,7 +52,7 @@ docker/test.sh has-disk:test --download
 docker/test.sh has-disk:arm --platform linux/arm/v7   # QEMU ile / with QEMU
 ```
 
-GitHub Actions her PR'da beş mimarinin hepsini ayrı ayrı derleyip bu betikle dener (arm64 ARM makinede, arm/v7 ve arm/v6 QEMU ile); amd64'te ayrıca indirme ve `compose.yaml` ile açılış denenir; hadolint ve `docker compose config` çalışır. İmaj yalnız bütün testler geçince yayımlanır.
+GitHub Actions her push'ta ve PR'da beş mimarinin hepsini ayrı ayrı derleyip bu betikle dener (arm64 ARM makinede, arm/v7 ve arm/v6 QEMU ile); amd64'te ayrıca indirme ve `compose.yaml` ile açılış denenir; hadolint ve `docker compose config` çalışır. İmaj yalnız bütün testler geçince ve yalnız `main`'den ya da `v*` etiketinden yayımlanır.
 
 ## English
 
@@ -106,4 +106,4 @@ docker/test.sh has-disk:test --download
 docker/test.sh has-disk:arm --platform linux/arm/v7   # with QEMU
 ```
 
-On every PR, GitHub Actions builds each of the five platforms separately and runs this script (arm64 on an ARM runner, arm/v7 and arm/v6 under QEMU); amd64 also runs the download and a start with `compose.yaml`; hadolint and `docker compose config` run too. The image is published only after all tests pass.
+On every push and PR, GitHub Actions builds each of the five platforms separately and runs this script (arm64 on an ARM runner, arm/v7 and arm/v6 under QEMU); amd64 also runs the download and a start with `compose.yaml`; hadolint and `docker compose config` run too. The image is published only after all tests pass, and only from `main` or a `v*` tag.

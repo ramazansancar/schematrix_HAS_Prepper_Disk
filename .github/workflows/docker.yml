@@ -2,13 +2,15 @@ name: Docker
 
 # Çok mimarili imajı derler, her mimaride dener (docker/test.sh) ve GitHub Container Registry'ye (ghcr.io) gönderir.
 # Builds the multi-architecture image, tests it on every platform (docker/test.sh) and pushes it to ghcr.io.
-# Gönderim yalnız tüm testler geçince. PR'larda yalnız derlenir ve denenir.
-# Pushing happens only after every test passes. On pull requests it is only built and tested.
+# Gönderim yalnız tüm testler geçince ve yalnız ana daldan / sürüm etiketinden. Diğer dallarda ve PR'larda
+# yalnız derlenir ve denenir (fork'ta çalışırken de).
+# Pushing happens only after every test passes, and only from the default branch or a version tag.
+# Other branches and pull requests are only built and tested (also while working in a fork).
 # Haftalık derleme Alpine güvenlik düzeltmelerini imaja alır. / The weekly build picks up Alpine security fixes.
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
     tags: ['v*']
     paths:
       - 'docker/**'
@@ -130,7 +132,10 @@ jobs:
   publish:
     name: Yayımla / publish
     needs: [lint, test]
-    if: github.event_name != 'pull_request'
+    if: >-
+      github.event_name != 'pull_request' &&
+      (github.ref == 'refs/heads/main' ||
+       startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     permissions:
       contents: read
