@@ -51,7 +51,7 @@ FROM alpine:3.24.4
 # apk packages are deliberately not pinned: a pinned version breaks the build once Alpine drops it and blocks security fixes.
 # hadolint ignore=DL3018
 RUN apk upgrade --no-cache \
- && apk add --no-cache bash coreutils curl findmnt nginx su-exec tini util-linux-misc wget \
+ && apk add --no-cache bash coreutils curl findmnt nginx su-exec tini util-linux-misc \
  && adduser -D -H -u 1000 -s /sbin/nologin has
 
 COPY --from=kiwix --chmod=0755 /out/kiwix-serve /out/kiwix-manage /usr/local/bin/

@@ -54,9 +54,13 @@ func (j *job) state() jobState {
 	return s
 }
 
-func (j *job) add(line string) {
+func (j *job) add(line string, replaceLast bool) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	if replaceLast && len(j.lines) > 0 {
+		j.lines[len(j.lines)-1] = line
+		return
+	}
 	j.lines = append(j.lines, line)
 	if len(j.lines) > keepLines {
 		j.lines = j.lines[len(j.lines)-keepLines:]
@@ -90,14 +94,32 @@ func (j *job) start(name string, cleanup func(), argv ...string) error {
 
 	logf, _ := os.OpenFile(j.logPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 	go func() {
-		sc := bufio.NewScanner(pr)
-		sc.Buffer(make([]byte, 64<<10), 1<<20)
-		for sc.Scan() {
-			line := sc.Text()
-			j.add(line)
-			if logf != nil {
-				logf.WriteString(line + "\n")
+		// curl'ün ilerleme çubuğu satırı \r ile yeniler; \r'den sonraki metin önceki satırın yerine yazılır.
+		// curl's progress bar redraws the line with \r; the text after a \r replaces the previous line.
+		rd := bufio.NewReaderSize(pr, 64<<10)
+		var buf []byte
+		replace := false
+		for {
+			c, err := rd.ReadByte()
+			if err != nil {
+				if len(buf) > 0 {
+					j.add(string(buf), replace)
+				}
+				break
 			}
+			if c != '\n' && c != '\r' {
+				if len(buf) < 4096 {
+					buf = append(buf, c)
+				}
+				continue
+			}
+			if len(buf) > 0 || c == '\n' {
+				j.add(string(buf), replace)
+				if logf != nil && c == '\n' {
+					logf.WriteString(string(buf) + "\n")
+				}
+			}
+			buf, replace = buf[:0], c == '\r'
 		}
 	}()
 	go func() {

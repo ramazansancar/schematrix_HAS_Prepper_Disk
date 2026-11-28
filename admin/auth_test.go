@@ -3,6 +3,7 @@ package main
 import (
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestPasswordRoundTrip(t *testing.T) {
@@ -57,5 +58,26 @@ func TestLimiter(t *testing.T) {
 	l.ok("1.2.3.4")
 	if l.blocked("1.2.3.4") != 0 {
 		t.Fatal("başarılı girişten sonra engel sürüyor / still blocked after success")
+	}
+}
+
+func TestJobProgressLines(t *testing.T) {
+	j := newJob(t.TempDir())
+	if err := j.start("test", nil, "sh", "-c", `printf 'a\nbar 10%%\rbar 50%%\rbar 100%%\nson\n'`); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 50 && j.state().Running; i++ {
+		time.Sleep(20 * time.Millisecond)
+	}
+	time.Sleep(200 * time.Millisecond)
+	got := j.state().Lines
+	want := []string{"a", "bar 100%", "son"}
+	if len(got) != len(want) {
+		t.Fatalf("satırlar / lines: %q", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("satırlar / lines: %q", got)
+		}
 	}
 }
