@@ -2,9 +2,24 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="color-scheme" content="light dark">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HAS_PrepperDisk · Okuyucu</title>
+<script>
+/* Tema: sistem (varsayılan), koyu, açık; seçim tarayıcıda saklanır, tüm HAS sayfalarında ortak (has-theme).
+   Theme: system (default), dark, light; the choice is kept in the browser, shared by all HAS pages (has-theme). */
+(function(){
+  var r = document.documentElement, mq = matchMedia("(prefers-color-scheme: dark)");
+  function choice(){ try { return localStorage.getItem("has-theme") || "system"; } catch(e) { return "system"; } }
+  function apply(){
+    var c = choice(), d = c === "dark" || (c === "system" && mq.matches);
+    r.dataset.theme = d ? "dark" : "light"; r.dataset.themeChoice = c; r.style.colorScheme = d ? "dark" : "light";
+    document.dispatchEvent(new Event("has-theme"));
+  }
+  window.hasTheme = function(c){ try { localStorage.setItem("has-theme", c); } catch(e) {} apply(); };
+  mq.addEventListener ? mq.addEventListener("change", apply) : mq.addListener(apply);
+  apply();
+})();
+</script>
 <style>
   /* HAS okuyucu: Kiwix içeriğini bir çerçevede gösterir, üstte HAS çubuğu.
      HAS reader: shows Kiwix content in a frame with the HAS bar on top. */
@@ -21,6 +36,7 @@
   .lang button{padding:3px 6px}
   .lang button[aria-pressed="true"]{background:#fff;color:#006699}
   .lang{display:flex}
+  .bar select.theme{min-width:0}
   .i{display:none;vertical-align:-3px}
   .br{display:none}
   /* Dar ekran: düğmeler simgeye iner (tam adı title'da), çubuk iki satıra sığar.
@@ -33,18 +49,19 @@
     .bar select{flex:1 1 6em;min-width:0}
     .bar form{flex:1 1 6em;min-width:0}
     .bar input{min-width:0}
+    .bar select.theme{flex:0 0 3.3em;width:3.3em;padding:4px 2px}
   }
   iframe{flex:1;border:0;width:100%;background:#fff}
   .msg{padding:20px;background:#fff;flex:1}
-  @media (prefers-color-scheme: dark){
-    body{background:#1b1f23;color:#e6e6e6}
-    .bar{background:#1f2a33;border-bottom:1px solid #2f3b45}
-    .bar a,.bar button{background:#2a3742;border-color:#3d4d5a;color:#e6e6e6}
-    .bar a.home{background:#8f2a2a;border-color:#b04545}
-    .bar select,.bar input{background:#151a1e;color:#e6e6e6;border-color:#3d4d5a}
-    .lang button[aria-pressed="true"]{background:#7cc4ee;color:#151a1e}
-    iframe,.msg{background:#1b1f23;color:#e6e6e6}
-  }
+  /* Koyu tema (data-theme="dark", başta seçilir) / dark theme */
+  html[data-theme="dark"] body{background:#1b1f23;color:#e6e6e6}
+  html[data-theme="dark"] .bar{background:#1f2a33;border-bottom:1px solid #2f3b45}
+  html[data-theme="dark"] .bar a,html[data-theme="dark"] .bar button{background:#2a3742;border-color:#3d4d5a;color:#e6e6e6}
+  html[data-theme="dark"] .bar a.home{background:#8f2a2a;border-color:#b04545}
+  html[data-theme="dark"] .bar select,html[data-theme="dark"] .bar input{background:#151a1e;color:#e6e6e6;border-color:#3d4d5a}
+  html[data-theme="dark"] .lang button[aria-pressed="true"]{background:#7cc4ee;color:#151a1e}
+  html[data-theme="dark"] iframe,html[data-theme="dark"] .msg{background:#1b1f23;color:#e6e6e6}
+
 </style>
 </head>
 <body>
@@ -56,6 +73,7 @@
   <span class="br" aria-hidden="true"></span>
   <form id="search"><input id="q" type="search" autocomplete="off"><button data-t="search"></button></form>
   <button id="random" type="button" data-title="random"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M6 2h12a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4zm0 2a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><circle cx="8" cy="8" r="1.7"/><circle cx="16" cy="8" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="8" cy="16" r="1.7"/><circle cx="16" cy="16" r="1.7"/></svg><span class="l" data-t="random"></span></button>
+  <select id="theme" class="theme" aria-label="Tema / Theme"><option value="system" data-t="tSystem"></option><option value="dark" data-t="tDark"></option><option value="light" data-t="tLight"></option></select>
   <span class="lang"><button type="button" data-lang="tr">TR</button><button type="button" data-lang="en">EN</button></span>
 </div>
 <iframe id="frame" title="Kiwix"></iframe>
@@ -66,10 +84,10 @@
    Address: oku.html#<book>/<path>  or  oku.html#search?books.name=..&pattern=.. */
 const K = "/kiwix";
 const T = {
-  tr:{home:"Ana sayfa", library:"Kütüphane", book:"Kaynağın başı", all:"Tüm kaynaklar", search:"Ara", random:"Rastgele",
+  tr:{tSystem:"◐ Sistem", tDark:"● Koyu", tLight:"○ Açık", home:"Ana sayfa", library:"Kütüphane", book:"Kaynağın başı", all:"Tüm kaynaklar", search:"Ara", random:"Rastgele",
       ph:"Bu kaynakta ara…", phAll:"Tüm kaynaklarda ara…", none:"Cihazda henüz kaynak yok. İçerik yönetim panelinden indirilebilir.",
       noKiwix:"Kütüphaneye ulaşılamadı."},
-  en:{home:"Home", library:"Library", book:"Source start", all:"All sources", search:"Search", random:"Random",
+  en:{tSystem:"◐ System", tDark:"● Dark", tLight:"○ Light", home:"Home", library:"Library", book:"Source start", all:"All sources", search:"Search", random:"Random",
       ph:"Search this source…", phAll:"Search all sources…", none:"No sources on this device yet. Content can be downloaded from the admin panel.",
       noKiwix:"Could not reach the library."}
 };
@@ -154,12 +172,7 @@ frame.addEventListener("load", () => {
     }, true);
     // Kiwix kitaplık sayfasının karanlık teması yok; karanlık temada renkleri ters çevir (resimler korunur).
     // Kiwix's library page has no dark theme; in dark mode invert its colours (images kept as they are).
-    if (matchMedia("(prefers-color-scheme: dark)").matches && !frame.contentDocument.getElementById("has-dark")) {
-      const st = frame.contentDocument.createElement("style");
-      st.id = "has-dark";
-      st.textContent = "html{filter:invert(.9) hue-rotate(180deg);background:#fff}img,svg,picture,video{filter:invert(1) hue-rotate(180deg)}";
-      frame.contentDocument.head.appendChild(st);
-    }
+    libraryTheme();
     if (!location.hash.slice(1).startsWith("library")) history.replaceState(null, "", "#library");
     setCurrent("");
     try { document.title = (frame.contentDocument.title || "Kiwix") + " · HAS_PrepperDisk"; } catch(e) {}
@@ -174,6 +187,23 @@ frame.addEventListener("load", () => {
   open(h);
   try { document.title = (frame.contentDocument.title || "") + " · HAS_PrepperDisk"; } catch(e) {}
 });
+
+/* Kitaplık sayfasına koyu tema (Kiwix'in kendi koyu teması yok) / dark theme for the library page */
+function libraryTheme(){
+  let d;
+  try { d = frame.contentDocument; if (!d || !(d.location.pathname === K + "/" || d.location.pathname === K)) return; } catch(e) { return; }
+  const old = d.getElementById("has-dark");
+  if (document.documentElement.dataset.theme === "dark") {
+    if (old) return;
+    const st = d.createElement("style");
+    st.id = "has-dark";
+    st.textContent = "html{filter:invert(.9) hue-rotate(180deg);background:#fff}img,svg,picture,video{filter:invert(1) hue-rotate(180deg)}";
+    d.head.appendChild(st);
+  } else if (old) old.remove();
+}
+document.addEventListener("has-theme", libraryTheme);
+$("theme").value = document.documentElement.dataset.themeChoice || "system";
+$("theme").onchange = () => hasTheme($("theme").value);
 
 window.addEventListener("hashchange", () => open(decodeURI(location.hash.slice(1))));
 

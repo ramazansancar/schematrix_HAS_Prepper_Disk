@@ -2,9 +2,24 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="color-scheme" content="light dark">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HAS_PrepperDisk · Yönetim / Admin</title>
+<script>
+/* Tema: sistem (varsayılan), koyu, açık; seçim tarayıcıda saklanır, tüm HAS sayfalarında ortak (has-theme).
+   Theme: system (default), dark, light; the choice is kept in the browser, shared by all HAS pages (has-theme). */
+(function(){
+  var r = document.documentElement, mq = matchMedia("(prefers-color-scheme: dark)");
+  function choice(){ try { return localStorage.getItem("has-theme") || "system"; } catch(e) { return "system"; } }
+  function apply(){
+    var c = choice(), d = c === "dark" || (c === "system" && mq.matches);
+    r.dataset.theme = d ? "dark" : "light"; r.dataset.themeChoice = c; r.style.colorScheme = d ? "dark" : "light";
+    document.dispatchEvent(new Event("has-theme"));
+  }
+  window.hasTheme = function(c){ try { localStorage.setItem("has-theme", c); } catch(e) {} apply(); };
+  mq.addEventListener ? mq.addEventListener("change", apply) : mq.addListener(apply);
+  apply();
+})();
+</script>
 <style>
   body{margin:0;background:#E5E5E5;font:13px Verdana,Arial,sans-serif;color:#000}
   .wrap{max-width:900px;margin:10px auto;background:#fff;border:1px solid #A9B8C2;padding:10px 14px}
@@ -18,6 +33,8 @@
   .ok{color:#2a7a2a}
   button{font:12px Verdana,sans-serif;padding:6px 10px;cursor:pointer}
   .lang button{padding:3px 7px}
+  .lang{display:flex;gap:6px;align-items:center}
+  select.theme{font:12px Verdana,sans-serif;padding:3px}
   .lang button[aria-pressed="true"]{font-weight:bold;background:#006699;color:#fff;border:1px solid #006699}
   input{font:13px Verdana,sans-serif;padding:6px;width:100%;box-sizing:border-box;margin:2px 0 8px}
   input[type=checkbox]{width:auto}
@@ -32,21 +49,23 @@
   dialog .in{padding:10px 12px}
   dialog .btns{display:flex;gap:8px;justify-content:flex-end}
   button.danger{background:#B00000;color:#fff;border:1px solid #B00000}
-  @media (prefers-color-scheme: dark){
-    body{background:#1b1f23;color:#e6e6e6}
-    .wrap,dialog{background:#23292f;border-color:#3a444d;color:#e6e6e6}
-    h1,a{color:#7cc4ee}
-    h2{background:#1f4a68}
-    th{background:#2e3740;color:#e6e6e6}
-    td,th{border-color:#3a444d}
-    .small{color:#a8b3bd} .ok{color:#7fd17f} .err{color:#ff7b7b}
-    input{background:#1b1f23;color:#e6e6e6;border:1px solid #4a5a66}
-    button{background:#2f3841;color:#e6e6e6;border:1px solid #6b7780}
-    button.danger{background:#8f2a2a;border-color:#b04545}
-    .lang button[aria-pressed="true"]{background:#7cc4ee;color:#151a1e;border-color:#7cc4ee}
-    pre{background:#0f1215}
-    code{color:#ffc078}
-  }
+  /* Koyu tema (data-theme="dark", başta seçilir) / dark theme */
+  html[data-theme="dark"] body{background:#1b1f23;color:#e6e6e6}
+  html[data-theme="dark"] .wrap,html[data-theme="dark"] dialog{background:#23292f;border-color:#3a444d;color:#e6e6e6}
+  html[data-theme="dark"] h1,html[data-theme="dark"] a{color:#7cc4ee}
+  html[data-theme="dark"] h2{background:#1f4a68}
+  html[data-theme="dark"] th{background:#2e3740;color:#e6e6e6}
+  html[data-theme="dark"] td,html[data-theme="dark"] th{border-color:#3a444d}
+  html[data-theme="dark"] .small{color:#a8b3bd}
+  html[data-theme="dark"] .ok{color:#7fd17f}
+  html[data-theme="dark"] .err{color:#ff7b7b}
+  html[data-theme="dark"] input{background:#1b1f23;color:#e6e6e6;border:1px solid #4a5a66}
+  html[data-theme="dark"] button{background:#2f3841;color:#e6e6e6;border:1px solid #6b7780}
+  html[data-theme="dark"] button.danger{background:#8f2a2a;border-color:#b04545}
+  html[data-theme="dark"] .lang button[aria-pressed="true"]{background:#7cc4ee;color:#151a1e;border-color:#7cc4ee}
+  html[data-theme="dark"] pre{background:#0f1215}
+  html[data-theme="dark"] code{color:#ffc078}
+
   td{overflow-wrap:anywhere}
   td button{white-space:nowrap;overflow-wrap:normal}
   @media (max-width:600px){
@@ -63,6 +82,7 @@
   <div class="top">
     <h1>HAS_PrepperDisk · <span data-t="title"></span></h1>
     <div class="lang" role="group" aria-label="Dil / Language">
+      <select id="theme" class="theme" aria-label="Tema / Theme"><option value="system" data-t="tSystem"></option><option value="dark" data-t="tDark"></option><option value="light" data-t="tLight"></option></select>
       <button type="button" data-lang="tr">TR</button><button type="button" data-lang="en">EN</button>
     </div>
   </div>
@@ -129,7 +149,7 @@
    Texts: add another key to T for a new language. Server errors carry error_code (fixed English code) + message (English text); the shown text comes from errors. */
 const T = {
   tr: {
-    title:"Yönetim", home:"Ana sayfa", logout:"çıkış", setup:"İlk kurulum",
+    tSystem:"Tema: Sistem", tDark:"Tema: Koyu", tLight:"Tema: Açık", title:"Yönetim", home:"Ana sayfa", logout:"çıkış", setup:"İlk kurulum",
     setupHelp:"Yönetici hesabını oluşturun. Kurulum kodu kutunun kayıtlarında yazar: Docker'da <code>docker compose logs has</code>, kutuda <code>sudo has-admin setup-code</code>.",
     code:"Kurulum kodu", user:"Kullanıcı adı", password:"Şifre", newPassword:"Şifre (en az 10 karakter)", repeat:"Şifre (tekrar)",
     create:"Hesabı oluştur", login:"Giriş",
@@ -152,7 +172,7 @@ const T = {
       server_error:"Sunucu hatası."}
   },
   en: {
-    title:"Admin", home:"Homepage", logout:"log out", setup:"First-run setup",
+    tSystem:"Theme: System", tDark:"Theme: Dark", tLight:"Theme: Light", title:"Admin", home:"Homepage", logout:"log out", setup:"First-run setup",
     setupHelp:"Create the admin account. The setup code is in the box's logs: <code>docker compose logs has</code> with Docker, <code>sudo has-admin setup-code</code> on the box.",
     code:"Setup code", user:"User name", password:"Password", newPassword:"Password (at least 10 characters)", repeat:"Password (again)",
     create:"Create account", login:"Log in",
@@ -312,6 +332,8 @@ $("confirmForm").onsubmit = async e => {
   } finally { $("confirmOk").disabled = false; }
 };
 
+$("theme").value = document.documentElement.dataset.themeChoice || "system";
+$("theme").onchange = () => hasTheme($("theme").value);
 applyLang();
 start().catch(x => showErr(x.message));
 </script>
