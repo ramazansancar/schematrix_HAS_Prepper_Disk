@@ -47,7 +47,15 @@
     pre{background:#0f1215}
     code{color:#ffc078}
   }
-  @media (max-width:600px){.hide-s{display:none}}
+  td{overflow-wrap:anywhere}
+  td button{white-space:nowrap;overflow-wrap:normal}
+  @media (max-width:600px){
+    .hide-s{display:none}
+    .wrap{margin:0;border:0;padding:8px 10px}
+    button{min-height:38px;padding:8px 12px}
+    td,th{padding:8px 4px}
+    pre{max-height:240px}
+  }
 </style>
 </head>
 <body>

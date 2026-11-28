@@ -20,6 +20,20 @@
   .bar input{flex:1;min-width:6em}
   .lang button{padding:3px 6px}
   .lang button[aria-pressed="true"]{background:#fff;color:#006699}
+  .lang{display:flex}
+  .i{display:none;vertical-align:-3px}
+  .br{display:none}
+  /* Dar ekran: düğmeler simgeye iner (tam adı title'da), çubuk iki satıra sığar.
+     Narrow screens: buttons shrink to icons (full name in title), the bar fits in two rows. */
+  @media (max-width:560px){
+    .bar{gap:4px;padding:4px 6px}
+    .i{display:inline-block} .l{display:none}
+    .br{display:block;flex-basis:100%;height:0}
+    .bar a,.bar button{padding:6px 9px}
+    .bar select{flex:1 1 6em;min-width:0}
+    .bar form{flex:1 1 6em;min-width:0}
+    .bar input{min-width:0}
+  }
   iframe{flex:1;border:0;width:100%;background:#fff}
   .msg{padding:20px;background:#fff;flex:1}
   @media (prefers-color-scheme: dark){
@@ -35,12 +49,13 @@
 </head>
 <body>
 <div class="bar">
-  <a class="home" href="/home/" data-t="home"></a>
-  <a href="/kiwix/" data-t="library"></a>
-  <a id="book" href="#" data-t="book"></a>
+  <a class="home" href="/home/" data-title="home"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M3 11.5 12 3l9 8.5V21h-6.5v-6h-5v6H3z"/></svg><span class="l" data-t="home"></span></a>
+  <a href="/kiwix/" data-title="library"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M3 4h4v16H3zm6 0h4v16H9zm6.2 1.3 3.9-1 3.9 15.4-3.9 1z"/></svg><span class="l" data-t="library"></span></a>
+  <a id="book" href="#" data-title="book"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M5 3h14v2.5H5zm7 4.5 6.5 6.5h-4.3V21H9.8v-7H5.5z"/></svg><span class="l" data-t="book"></span></a>
   <select id="books" aria-label="Kaynak / Source"></select>
+  <span class="br" aria-hidden="true"></span>
   <form id="search"><input id="q" type="search" autocomplete="off"><button data-t="search"></button></form>
-  <button id="random" type="button" data-t="random"></button>
+  <button id="random" type="button" data-title="random"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M6 2h12a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4zm0 2a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><circle cx="8" cy="8" r="1.7"/><circle cx="16" cy="8" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="8" cy="16" r="1.7"/><circle cx="16" cy="16" r="1.7"/></svg><span class="l" data-t="random"></span></button>
   <span class="lang"><button type="button" data-lang="tr">TR</button><button type="button" data-lang="en">EN</button></span>
 </div>
 <iframe id="frame" title="Kiwix"></iframe>
@@ -51,10 +66,10 @@
    Address: oku.html#<book>/<path>  or  oku.html#search?books.name=..&pattern=.. */
 const K = "/kiwix";
 const T = {
-  tr:{home:"⌂ Ana sayfa", library:"Kütüphane", book:"Kaynağın başı", all:"Tüm kaynaklar", search:"Ara", random:"Rastgele",
+  tr:{home:"Ana sayfa", library:"Kütüphane", book:"Kaynağın başı", all:"Tüm kaynaklar", search:"Ara", random:"Rastgele",
       ph:"Bu kaynakta ara…", phAll:"Tüm kaynaklarda ara…", none:"Cihazda henüz kaynak yok. İçerik yönetim panelinden indirilebilir.",
       noKiwix:"Kütüphaneye ulaşılamadı."},
-  en:{home:"⌂ Home", library:"Library", book:"Source start", all:"All sources", search:"Search", random:"Random",
+  en:{home:"Home", library:"Library", book:"Source start", all:"All sources", search:"Search", random:"Random",
       ph:"Search this source…", phAll:"Search all sources…", none:"No sources on this device yet. Content can be downloaded from the admin panel.",
       noKiwix:"Could not reach the library."}
 };
@@ -68,6 +83,7 @@ let books = [], current = "";
 function applyLang(){
   document.documentElement.lang = lang;
   for (const el of document.querySelectorAll("[data-t]")) el.textContent = t(el.dataset.t);
+  for (const el of document.querySelectorAll("[data-title]")) { el.title = t(el.dataset.title); el.setAttribute("aria-label", t(el.dataset.title)); }
   for (const b of document.querySelectorAll("[data-lang]")) b.setAttribute("aria-pressed", String(b.dataset.lang === lang));
   if (sel.options[0]) sel.options[0].textContent = t("all");
   $("q").placeholder = current ? t("ph") : t("phAll");
