@@ -2,3 +2,6 @@
 __MACOSX/
 *.zip
 Claude outputs/
+
+# Docker ile indirilen içerik / content downloaded with Docker
+library/

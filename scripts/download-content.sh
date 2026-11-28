@@ -13,6 +13,8 @@
 #
 # Kullanım / usage:  sudo ./scripts/download-content.sh [config-dosyası]
 # Ortam / environment:  DEST=/library/zims/content  RESERVE_GB=5 (boş bırakılacak pay / headroom to keep free)
+#   KIWIX_LIB_CMD=iiab-make-kiwix-lib (Kiwix kütüphanesini yenileyen komut; Docker imajında kiwix-library)
+#   KIWIX_LIB_CMD=iiab-make-kiwix-lib (command that rebuilds the Kiwix library; kiwix-library in the Docker image)
 set -uo pipefail
 
 [ "$EUID" -eq 0 ] || { echo "sudo ile çalıştır / run with sudo" >&2; exit 1; }
@@ -136,13 +138,14 @@ while read -r folder prefix _; do
 done < "$CONF"
 
 echo ">> Kiwix kütüphanesi güncelleniyor / rebuilding Kiwix library"
-if command -v iiab-make-kiwix-lib >/dev/null; then
-  iiab-make-kiwix-lib || {
+KIWIX_LIB_CMD="${KIWIX_LIB_CMD:-iiab-make-kiwix-lib}"
+if command -v "$KIWIX_LIB_CMD" >/dev/null; then
+  "$KIWIX_LIB_CMD" || {
     printf '!! Kiwix kütüphanesi güncellenemedi / Kiwix library rebuild failed (exit %s)\n' "$?" >&2
     failed=1
   }
 else
-  echo "!! iiab-make-kiwix-lib yok / not found. Internet-in-a-Box kurulu mu? / is Internet-in-a-Box installed?"; failed=1
+  echo "!! $KIWIX_LIB_CMD yok / not found. Internet-in-a-Box kurulu mu? / is Internet-in-a-Box installed?"; failed=1
 fi
 
 exit $failed

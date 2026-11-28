@@ -1,0 +1,67 @@
+# Docker
+
+## Türkçe
+
+Raspberry Pi'si olmayanlar için: HAS ana sayfası, acil durum sayfası ve Kiwix (Vikipedi ve diğer ZIM arşivleri) tek bir konteynerde. Dizüstü, masaüstü, NAS, eski bilgisayar ya da Pi'de çalışır.
+
+**Platformlar:** `linux/amd64`, `linux/arm64` (Pi 3/4/5 64 bit), `linux/arm/v7` ve `linux/arm/v6` (32 bit Pi, Pi Zero), `linux/386`.
+
+**İmajda olanlar:** ana sayfa (`www/home`), Kiwix (`kiwix-serve` 3.8.2), içerik indirme (`scripts/download-content.sh`, aynı `config/content.conf` listesi) ve çevrimdışı doğrulama (`scripts/verify-content.sh`).
+**Olmayanlar:** Wi-Fi hotspot, captive portal, Kolibri, harita, IIAB yönetim paneli. Bunlar Pi kurulumunda (`install.sh`) var. Docker'da cihazınızın kendi ağı kullanılır.
+
+### Kullanım
+
+```sh
+git clone https://github.com/schematrix/HAS_Disk.git && cd HAS_Disk
+docker compose up -d
+docker compose exec has /opt/has/scripts/download-content.sh   # içerik indir (yarıda kalırsa tekrar çalıştır)
+```
+
+Ana sayfa: `http://<cihaz-ip>:8080/home/`. İndirme bitince Kiwix yeni içeriği yeniden başlatmadan görür.
+
+- **Harici disk:** `HAS_LIBRARY=/mnt/ssd/library docker compose up -d` (ya da `.env` dosyasına `HAS_LIBRARY=...`).
+- **Port:** `HAS_PORT=80 docker compose up -d`.
+- **Kendi listeniz:** listeyi `library/` içine koyup `docker compose exec has /opt/has/scripts/download-content.sh /library/benim-listem.conf`.
+- **Doğrulama:** `docker compose exec has /opt/has/scripts/verify-content.sh`.
+- **Güncelleme:** `docker compose pull && docker compose up -d`.
+- **Kendiniz derlemek için:** `docker compose up -d --build`.
+
+### Güvenlik
+
+- Taban imaj Alpine 3.24.4 (sürüme sabit); Kiwix resmî statik ikili dosyaları sürüm + SHA-256 ile doğrulanıyor.
+- Her derlemede `apk upgrade` çalışır; GitHub Actions imajı her hafta yeniden derler, güvenlik düzeltmeleri böyle gelir.
+- `kiwix-serve` ve `nginx` root olmayan `has` kullanıcısıyla çalışır; kök dosya sistemi salt okunur, yetkilerin hepsi düşürülür (yalnız kullanıcı değişimi ve `/library`'ye yazma için üç yetki kalır), erişim kaydı tutulmaz.
+- Kiwix yalnız konteyner içinde (127.0.0.1) dinler, dışarıya nginx üzerinden açılır.
+
+## English
+
+For people without a Raspberry Pi: the HAS homepage, the emergency page and Kiwix (Wikipedia and other ZIM archives) in one container. Runs on a laptop, desktop, NAS, old PC or a Pi.
+
+**Platforms:** `linux/amd64`, `linux/arm64` (64-bit Pi 3/4/5), `linux/arm/v7` and `linux/arm/v6` (32-bit Pi, Pi Zero), `linux/386`.
+
+**Included:** homepage (`www/home`), Kiwix (`kiwix-serve` 3.8.2), content download (`scripts/download-content.sh`, same `config/content.conf` list) and offline verification (`scripts/verify-content.sh`).
+**Not included:** Wi-Fi hotspot, captive portal, Kolibri, maps, IIAB admin console. These come with the Pi install (`install.sh`). With Docker the device's own network is used.
+
+### Usage
+
+```sh
+git clone https://github.com/schematrix/HAS_Disk.git && cd HAS_Disk
+docker compose up -d
+docker compose exec has /opt/has/scripts/download-content.sh   # download content (re-run to resume)
+```
+
+Homepage: `http://<device-ip>:8080/home/`. Kiwix picks up new content without a restart.
+
+- **External disk:** `HAS_LIBRARY=/mnt/ssd/library docker compose up -d` (or put `HAS_LIBRARY=...` in `.env`).
+- **Port:** `HAS_PORT=80 docker compose up -d`.
+- **Your own list:** put it in `library/` and run `docker compose exec has /opt/has/scripts/download-content.sh /library/my-list.conf`.
+- **Verify:** `docker compose exec has /opt/has/scripts/verify-content.sh`.
+- **Update:** `docker compose pull && docker compose up -d`.
+- **Build it yourself:** `docker compose up -d --build`.
+
+### Security
+
+- Base image Alpine 3.24.4 (pinned by version); the official static Kiwix binaries are checked against a pinned SHA-256.
+- `apk upgrade` runs on every build and GitHub Actions rebuilds the image weekly, so security fixes get in.
+- `kiwix-serve` and `nginx` run as the non-root `has` user; the root filesystem is read-only, all capabilities are dropped except three (switching user and writing to `/library`), no access log.
+- Kiwix only listens inside the container (127.0.0.1) and is exposed through nginx.
