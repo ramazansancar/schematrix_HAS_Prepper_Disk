@@ -209,7 +209,14 @@ async function loadBooks(){
       if (!l) continue;
       const href = l.getAttribute("href");
       const title = (e.querySelector("title") || {}).textContent || "";
-      books.push({ id: href.split("/").filter(Boolean).pop(), href, title });
+      const id = href.split("/").filter(Boolean).pop();
+      // kiwix-serve 3.x /content/ sayfalarını yalnız kendi görüntüleyicisinin içinde açılmak üzere sunar
+      // (sandbox CSP): doğrudan açılınca bağlantılar çalışmaz, üstte arama çubuğu olmaz. /viewer#kitap
+      // görüntüleyiciyi (arama, ana sayfa, rastgele makale) açar.
+      // kiwix-serve 3.x serves /content/ pages to be shown inside its own viewer (sandbox CSP): opened
+      // directly, links do not work and there is no search bar. /viewer#book opens the viewer.
+      const viewer = href.replace(/\/content\/([^/]+)\/?$/, "/viewer#$1");
+      books.push({ id, href: viewer, title });
     }
     return books;
   }catch(e){ return null; }
@@ -306,9 +313,11 @@ document.getElementById("search").addEventListener("submit", e => {
   const q = document.getElementById("q").value.trim();
   const book = document.getElementById("book").value;
   if (!q) return;
+  // Arama da Kiwix görüntüleyicisinde açılır; sonuçlardaki bağlantılar çalışır, üstte arama çubuğu olur.
+  // Search also opens in the Kiwix viewer, so result links work and the search bar is there.
   location.href = book
-    ? `/kiwix/search?books.name=${encodeURIComponent(book)}&pattern=${encodeURIComponent(q)}`
-    : `/kiwix/search?pattern=${encodeURIComponent(q)}`;
+    ? `/kiwix/viewer#search?books.name=${encodeURIComponent(book)}&pattern=${encodeURIComponent(q)}`
+    : `/kiwix/viewer#search?pattern=${encodeURIComponent(q)}`;
 });
 
 fetch("/home/disk.json", {cache:"no-store"}).then(r => r.ok ? r.json() : null).then(d => {
