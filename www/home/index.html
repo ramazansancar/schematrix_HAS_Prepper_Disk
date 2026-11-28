@@ -96,7 +96,7 @@
       <div class="slogan">Çevrimdışı bilgi arşivi &mdash; internet olmasa da açık</div>
     </div>
     <div class="navlinks">
-      <a href="/home/acil.html" class="acil">Acil Durum</a><a href="/kiwix/">Kütüphane</a><a href="/maps">Haritalar</a><a href="/admin">Yönetim</a>
+      <a href="/home/acil.html" class="acil">Acil Durum</a><a href="/kiwix/" data-service="kiwix">Kütüphane</a><a href="/maps" data-service="maps">Haritalar</a><a href="/admin" data-service="has-admin iiab-admin">Yönetim</a>
     </div>
   </div>
 
@@ -146,6 +146,7 @@
    zim: Kiwix dosya adının tarihsiz başı. Sayfa, cihazda hangi sürümün
         yüklü olduğunu Kiwix kataloğundan kendisi bulur.
    url: zim olmayan servisler için sabit adres.
+   service: services.json'daki ad (scripts/services.d/<ad>.sh modülü); kurulu değilse "henüz yüklenmedi".
    Cihazda bulunamayan ZIM'ler gri klasörle "henüz yüklenmedi" görünür. */
 const CATS = [
   { title:"Ansiklopedi", items:[
@@ -161,7 +162,7 @@ const CATS = [
     { name:"PhET Simülasyonları", desc:"Fizik, kimya ve matematik etkileşimli deneyleri.", lang:"TR", size:"~107 MB", zim:"phet_tr_all" },
   ]},
   { title:"Haritalar ve Navigasyon", items:[
-    { name:"Dünya Haritası", desc:"Avrupa ve Orta Doğu sokak seviyesinde, dünyanın geri kalanı şehir seviyesinde.", lang:"—", size:"~40 GB", url:"/maps" },
+    { name:"Dünya Haritası", desc:"Avrupa ve Orta Doğu sokak seviyesinde, dünyanın geri kalanı şehir seviyesinde.", lang:"—", size:"~40 GB", url:"/maps", service:"maps" },
   ]},
   { title:"Hayatta Kalma ve Hazırlık", items:[
     { name:"Afet Sonrası Kitaplığı", desc:"Barınak, enerji, tarım ve yeniden yapılanma üzerine kitaplar.", lang:"EN", size:"~615 MB", zim:"zimgit-post-disaster_en", search:true },
@@ -191,7 +192,7 @@ const CATS = [
     { name:"Sürdürülebilirlik", desc:"Enerji, su ve kaynak tasarrufu.", lang:"EN", size:"—", zim:"sustainability.stackexchange.com_en_all" },
   ]},
   { title:"Eğitim", items:[
-    { name:"Kolibri", desc:"Çevrimdışı dersler ve eğitim videoları.", lang:"—", size:"—", url:"/kolibri" },
+    { name:"Kolibri", desc:"Çevrimdışı dersler ve eğitim videoları.", lang:"—", size:"—", url:"/kolibri", service:"kolibri" },
   ]},
 ];
 
@@ -214,7 +215,32 @@ async function loadBooks(){
   }catch(e){ return null; }
 }
 
-function render(books){
+/* Kurulu servisler: scripts/services.sh sunucuda yazar. Dosya yoksa (eski kurulum) hepsi var sayılır.
+   Installed services, written on the server by scripts/services.sh. Without the file (older installs) all are assumed present. */
+async function loadServices(){
+  try{
+    const r = await fetch("/home/services.json", {cache:"no-store"});
+    return r.ok ? (await r.json()).services || null : null;
+  }catch(e){ return null; }
+}
+/* Servis kurulu mu: dosya ya da kayıt yoksa var sayılır (eski kurulum). / installed? assumed yes without the file or entry. */
+const svc = (services, name) => services && services[name];
+const has = (services, name) => {
+  if (!services || !name) return true;
+  const s = svc(services, name);
+  return s === undefined ? true : (typeof s === "object" ? s.installed !== false : s !== false);
+};
+
+function render(books, services){
+  // Üst menü: data-service'teki ilk kurulu servise bağlanır, hiçbiri yoksa gizlenir (ör. Yönetim: HAS paneli, yoksa IIAB paneli).
+  // Top menu: links to the first installed service in data-service, hidden if none (e.g. Admin: HAS panel, else IIAB console).
+  for (const a of document.querySelectorAll("a[data-service]")) {
+    const name = a.dataset.service.split(" ").find(n => has(services, n) && (!services || svc(services, n) !== undefined))
+      || (services ? null : a.dataset.service.split(" ")[0]);
+    if (!name) { a.hidden = true; continue; }
+    const s = svc(services, name);
+    if (s && typeof s === "object" && s.url) a.href = s.url;
+  }
   let html = "", ready = 0, total = 0;
   const used = new Set();
   const sel = document.getElementById("book");
@@ -223,7 +249,7 @@ function render(books){
     html += `<tr><td class="cat" colspan="5">${esc(c.title)}</td></tr>`;
     for (const i of c.items) {
       total++;
-      let url = i.url || null, status = i.url ? "Kurulu" : "Henüz yüklenmedi";
+      let url = i.url && has(services, i.service) ? i.url : null, status = url ? "Kurulu" : "Henüz yüklenmedi";
       if (i.zim) {
         if (books === null) { url = "/kiwix/"; status = "Kütüphaneden açın"; }
         else {
@@ -292,7 +318,7 @@ fetch("/home/disk.json", {cache:"no-store"}).then(r => r.ok ? r.json() : null).t
   box.hidden = false;
 }).catch(() => {});
 
-loadBooks().then(render);
+Promise.all([loadBooks(), loadServices()]).then(([books, services]) => render(books, services));
 </script>
 </body>
 </html>

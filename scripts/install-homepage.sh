@@ -13,5 +13,7 @@ if [ -f "$DST/index.html" ] && [ ! -f "$DST/index.html.iiab-original" ]; then
   cp "$DST/index.html" "$DST/index.html.iiab-original"
 fi
 cp "$SRC/index.html" "$SRC/acil.html" "$DST/"
+# Ana sayfa yalnız kurulu servisleri (harita, Kolibri, yönetim) gösterir / the homepage only lists installed services
+"$(dirname "$0")/services.sh"
 echo "Ana sayfa kuruldu / homepage installed: http://box.lan/home"
 echo "Geri almak için / to restore: sudo cp $DST/index.html.iiab-original $DST/index.html"
