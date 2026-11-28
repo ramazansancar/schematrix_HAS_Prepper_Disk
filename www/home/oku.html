@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HAS_PrepperDisk · Okuyucu</title>
+<style>
+  /* HAS okuyucu: Kiwix içeriğini bir çerçevede gösterir, üstte HAS çubuğu.
+     HAS reader: shows Kiwix content in a frame with the HAS bar on top. */
+  html,body{height:100%;margin:0}
+  body{display:flex;flex-direction:column;font:13px Verdana,Arial,sans-serif;background:#E5E5E5}
+  .bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px;background:#006699;color:#fff}
+  .bar a,.bar button{font:12px Verdana,sans-serif;color:#fff;text-decoration:none;background:#1a7fb0;border:1px solid #4fa3cc;
+    padding:5px 9px;border-radius:2px;cursor:pointer;white-space:nowrap}
+  .bar a.home{background:#B00000;border-color:#d24b4b;font-weight:bold}
+  .bar select,.bar input{font:12px Verdana,sans-serif;padding:4px 6px;border:1px solid #4fa3cc;border-radius:2px;max-width:100%}
+  .bar select{min-width:10em}
+  .bar form{display:flex;gap:4px;flex:1 1 14em;min-width:12em}
+  .bar input{flex:1;min-width:6em}
+  .lang button{padding:3px 6px}
+  .lang button[aria-pressed="true"]{background:#fff;color:#006699}
+  iframe{flex:1;border:0;width:100%;background:#fff}
+  .msg{padding:20px;background:#fff;flex:1}
+  @media (prefers-color-scheme: dark){
+    body{background:#1b1f23;color:#e6e6e6}
+    .bar{background:#1f2a33;border-bottom:1px solid #2f3b45}
+    .bar a,.bar button{background:#2a3742;border-color:#3d4d5a;color:#e6e6e6}
+    .bar a.home{background:#8f2a2a;border-color:#b04545}
+    .bar select,.bar input{background:#151a1e;color:#e6e6e6;border-color:#3d4d5a}
+    .lang button[aria-pressed="true"]{background:#7cc4ee;color:#151a1e}
+    iframe,.msg{background:#1b1f23;color:#e6e6e6}
+  }
+</style>
+</head>
+<body>
+<div class="bar">
+  <a class="home" href="/home/" data-t="home"></a>
+  <a href="/kiwix/" data-t="library"></a>
+  <a id="book" href="#" data-t="book"></a>
+  <select id="books" aria-label="Kaynak / Source"></select>
+  <form id="search"><input id="q" type="search" autocomplete="off"><button data-t="search"></button></form>
+  <button id="random" type="button" data-t="random"></button>
+  <span class="lang"><button type="button" data-lang="tr">TR</button><button type="button" data-lang="en">EN</button></span>
+</div>
+<iframe id="frame" title="Kiwix"></iframe>
+<div id="msg" class="msg" hidden></div>
+
+<script>
+/* Adres: oku.html#<kitap>/<yol>  ya da  oku.html#search?books.name=..&pattern=..
+   Address: oku.html#<book>/<path>  or  oku.html#search?books.name=..&pattern=.. */
+const K = "/kiwix";
+const T = {
+  tr:{home:"⌂ Ana sayfa", library:"Kütüphane", book:"Kaynağın başı", all:"Tüm kaynaklar", search:"Ara", random:"Rastgele",
+      ph:"Bu kaynakta ara…", phAll:"Tüm kaynaklarda ara…", none:"Cihazda henüz kaynak yok. İçerik yönetim panelinden indirilebilir.",
+      noKiwix:"Kütüphaneye ulaşılamadı."},
+  en:{home:"⌂ Home", library:"Library", book:"Source start", all:"All sources", search:"Search", random:"Random",
+      ph:"Search this source…", phAll:"Search all sources…", none:"No sources on this device yet. Content can be downloaded from the admin panel.",
+      noKiwix:"Could not reach the library."}
+};
+let lang = (() => { try { return localStorage.getItem("has-lang"); } catch(e) { return null; } })()
+  || ((navigator.language || "tr").toLowerCase().startsWith("tr") ? "tr" : "en");
+const t = k => T[lang][k] || T.tr[k];
+const $ = id => document.getElementById(id);
+const frame = $("frame"), sel = $("books");
+let books = [], current = "";
+
+function applyLang(){
+  document.documentElement.lang = lang;
+  for (const el of document.querySelectorAll("[data-t]")) el.textContent = t(el.dataset.t);
+  for (const b of document.querySelectorAll("[data-lang]")) b.setAttribute("aria-pressed", String(b.dataset.lang === lang));
+  if (sel.options[0]) sel.options[0].textContent = t("all");
+  $("q").placeholder = current ? t("ph") : t("phAll");
+}
+for (const b of document.querySelectorAll("[data-lang]")) b.onclick = () => {
+  lang = b.dataset.lang; try { localStorage.setItem("has-lang", lang); } catch(e) {} applyLang();
+};
+
+function showMsg(m){ frame.hidden = true; const e = $("msg"); e.textContent = m; e.hidden = false; }
+
+/* Kiwix kataloğu: cihazdaki kaynaklar / the Kiwix catalog: sources on this device */
+async function loadBooks(){
+  const r = await fetch(K + "/catalog/v2/entries?count=-1");
+  const xml = new DOMParser().parseFromString(await r.text(), "application/xml");
+  for (const e of xml.querySelectorAll("entry")) {
+    const l = e.querySelector('link[type="text/html"]');
+    if (!l) continue;
+    const name = l.getAttribute("href").split("/").filter(Boolean).pop();
+    books.push({ name, title: (e.querySelector("title") || {}).textContent || name });
+  }
+  books.sort((a, b) => a.title.localeCompare(b.title, lang));
+  sel.add(new Option(t("all"), ""));
+  for (const b of books) sel.add(new Option(b.title, b.name));
+}
+
+function setCurrent(name){
+  current = name || "";
+  sel.value = current;
+  $("book").hidden = !current;
+  $("book").href = current ? "#" + current : "#";
+  $("random").hidden = !current && !books.length;
+  applyLang();
+}
+
+/* Adres çubuğundaki # → çerçevedeki Kiwix adresi / hash → Kiwix address in the frame */
+function hashToSrc(h){
+  if (h.startsWith("search?")) return K + "/search?" + h.slice(7);
+  return K + "/content/" + h;
+}
+function open(h){
+  if (!h) return;
+  frame.hidden = false; $("msg").hidden = true;
+  if (frame.dataset.h !== h) { frame.dataset.h = h; frame.src = hashToSrc(h); }
+  if (h.startsWith("search?")) setCurrent(new URLSearchParams(h.slice(7)).get("books.name") || "");
+  else setCurrent(h.split("/")[0]);
+}
+
+/* Çerçevede gezinince adres çubuğu ve kaynak seçimi güncellenir (aynı kaynak, okunabilir).
+   Navigating inside the frame updates the address bar and the source selector (same origin, readable). */
+frame.addEventListener("load", () => {
+  let loc;
+  try { loc = frame.contentWindow.location; } catch(e) { return; }
+  let h = "";
+  if (loc.pathname.startsWith(K + "/content/")) h = decodeURI(loc.pathname.slice(K.length + 9)) + loc.hash;
+  else if (loc.pathname === K + "/search") h = "search" + loc.search;
+  if (!h) return;
+  frame.dataset.h = h;
+  if (location.hash.slice(1) !== h) history.replaceState(null, "", "#" + h);
+  open(h);
+  try { document.title = (frame.contentDocument.title || "") + " · HAS_PrepperDisk"; } catch(e) {}
+});
+
+window.addEventListener("hashchange", () => open(decodeURI(location.hash.slice(1))));
+
+sel.onchange = () => { location.hash = sel.value ? sel.value : ""; if (!sel.value) setCurrent(""); };
+$("book").onclick = e => { e.preventDefault(); if (current) { frame.dataset.h = ""; location.hash = current; open(current); } };
+$("random").onclick = () => {
+  const b = current || (books[Math.floor(Math.random() * books.length)] || {}).name;
+  if (b) { frame.hidden = false; $("msg").hidden = true; frame.src = `${K}/random?content=${encodeURIComponent(b)}`; }
+};
+$("search").onsubmit = e => {
+  e.preventDefault();
+  const q = $("q").value.trim();
+  if (!q) return;
+  const p = new URLSearchParams();
+  if (current) p.set("books.name", current);
+  p.set("pattern", q);
+  location.hash = "search?" + p.toString();
+};
+
+applyLang();
+loadBooks().then(() => {
+  if (!books.length) return showMsg(t("none"));
+  const h = decodeURI(location.hash.slice(1));
+  if (h) open(h); else location.hash = books[0].name;
+  applyLang();
+}).catch(() => showMsg(t("noKiwix")));
+</script>
+</body>
+</html>

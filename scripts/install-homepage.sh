@@ -12,7 +12,8 @@ DST=/library/www/html/home
 if [ -f "$DST/index.html" ] && [ ! -f "$DST/index.html.iiab-original" ]; then
   cp "$DST/index.html" "$DST/index.html.iiab-original"
 fi
-cp "$SRC/index.html" "$SRC/acil.html" "$DST/"
+# www/home altındaki tüm sayfalar (ana sayfa, acil, okuyucu) / every page under www/home (home, emergency, reader)
+cp "$SRC"/*.html "$DST/"
 # Ana sayfa yalnız kurulu servisleri (harita, Kolibri, yönetim) gösterir / the homepage only lists installed services
 "$(dirname "$0")/services.sh"
 echo "Ana sayfa kuruldu / homepage installed: http://box.lan/home"

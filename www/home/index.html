@@ -2,6 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HAS_PrepperDisk :: Ana Sayfa</title>
 <style>
@@ -84,6 +85,30 @@
     .search input[type=text],.search select,.btn{font-size:16px;padding:6px}
     .search input[type=text]{width:100%;box-sizing:border-box;margin:4px 0}
     .copy{font-size:12px}
+  }
+
+  /* Karanlık tema: cihaz ayarına uyar, kontrast dengeli (zemin #1b1f23, kart #23292f, metin #e6e6e6).
+     Dark theme: follows the device setting, balanced contrast. */
+  @media (prefers-color-scheme: dark){
+    body{background:#1b1f23;color:#e6e6e6}
+    a{color:#7cc4ee} a:hover{color:#ffb070}
+    .bodyline{background:#23292f;border-color:#3a444d}
+    .logo{color:#7cc4ee} .logo span{color:#ffb070}
+    .slogan,.small,.copy,.fmod{color:#a8b3bd}
+    .navlinks a::before{color:#6b7780}
+    .navlinks a.acil{color:#ff7b7b}
+    table.forumline{background:#23292f;border-color:#2f6f96}
+    .forumline th{background:linear-gradient(#2c5d7f,#1f4a68);color:#ffc078}
+    .forumline td{border-color:#1b1f23}
+    td.cat{background:linear-gradient(#2e3740,#262d34);color:#e6e6e6}
+    td.cat a{color:#7cc4ee}
+    td.row1{background:#2a3138} td.row2{background:#262d34} td.row3{background:#222930}
+    td.src{background:#262d34;color:#a8b3bd}
+    .fdesc{color:#c9d1d8} .off .fname{color:#8a949c}
+    .search td{background:#2a3138}
+    .search input[type=text],.search select{background:#1b1f23;color:#e6e6e6;border-color:#4a5a66}
+    .btn{background:#2f3841;color:#e6e6e6;border-color:#6b7780} .btn:hover{background:#3a4652}
+    #disk td{color:#ff7b7b}
   }
 </style>
 </head>
@@ -211,11 +236,12 @@ async function loadBooks(){
       const title = (e.querySelector("title") || {}).textContent || "";
       const id = href.split("/").filter(Boolean).pop();
       // kiwix-serve 3.x /content/ sayfalarını yalnız kendi görüntüleyicisinin içinde açılmak üzere sunar
-      // (sandbox CSP): doğrudan açılınca bağlantılar çalışmaz, üstte arama çubuğu olmaz. /viewer#kitap
-      // görüntüleyiciyi (arama, ana sayfa, rastgele makale) açar.
+      // (sandbox CSP): doğrudan açılınca bağlantılar çalışmaz. HAS okuyucusu (oku.html) içeriği çerçevede
+      // gösterir; üstte ana sayfa, kütüphane, kaynak seçimi, arama, rastgele makale.
       // kiwix-serve 3.x serves /content/ pages to be shown inside its own viewer (sandbox CSP): opened
-      // directly, links do not work and there is no search bar. /viewer#book opens the viewer.
-      const viewer = href.replace(/\/content\/([^/]+)\/?$/, "/viewer#$1");
+      // directly, links do not work. The HAS reader (oku.html) shows it in a frame with home, library,
+      // source picker, search and random article on top.
+      const viewer = "/home/oku.html#" + id;
       books.push({ id, href: viewer, title });
     }
     return books;
@@ -266,7 +292,7 @@ function render(books, services){
             url = b.href;
             const v = b.id.match(/(\d{4})-(\d{2})[a-z]?$/);
             status = v ? `${v[2]}/${v[1]} sürümü` : "Kurulu";
-            if (i.search) sel.add(new Option(i.name, b.id));
+            sel.add(new Option(i.name, b.id));
           }
         }
       }
@@ -287,6 +313,8 @@ function render(books, services){
     html += `<tr><td class="cat" colspan="5">Diğer Kaynaklar</td></tr>`;
     for (const b of others) {
       total++; ready++;
+      // Listede olmayan kurulu kaynaklar da aramada seçilebilsin / installed sources not in the list are searchable too
+      sel.add(new Option(b.title || b.id, b.id));
       html += `<tr>
         <td class="row1 c" width="40"><i class="fold"></i></td>
         <td class="row1"><a href="${esc(b.href)}" class="fname">${esc(b.title || b.id)}</a><div class="fdesc">${esc(b.id)}</div></td>
@@ -316,8 +344,8 @@ document.getElementById("search").addEventListener("submit", e => {
   // Arama da Kiwix görüntüleyicisinde açılır; sonuçlardaki bağlantılar çalışır, üstte arama çubuğu olur.
   // Search also opens in the Kiwix viewer, so result links work and the search bar is there.
   location.href = book
-    ? `/kiwix/viewer#search?books.name=${encodeURIComponent(book)}&pattern=${encodeURIComponent(q)}`
-    : `/kiwix/viewer#search?pattern=${encodeURIComponent(q)}`;
+    ? `/home/oku.html#search?books.name=${encodeURIComponent(book)}&pattern=${encodeURIComponent(q)}`
+    : `/home/oku.html#search?pattern=${encodeURIComponent(q)}`;
 });
 
 fetch("/home/disk.json", {cache:"no-store"}).then(r => r.ok ? r.json() : null).then(d => {
