@@ -181,7 +181,7 @@ check "kütüphane dosyası var / library.xml exists" exists /library/zims/libra
 
 # ---------------------------------------------------------------- ana sayfa ve Kiwix / homepage and Kiwix
 section "web"
-for p in /home/ /home/acil.html /home/oku.html /home/services.json "/kiwix/?has=1" "/kiwix/catalog/v2/entries?count=-1" /admin/; do
+for p in /home/ /home/acil.html /home/oku.html /home/services.json /home/disk.json "/kiwix/?has=1" "/kiwix/catalog/v2/entries?count=-1" /admin/; do
   c=$(code "$BASE$p")
   if [ "$c" = 200 ]; then ok "GET $p"; else bad "GET $p → $c"; fi
 done
@@ -210,6 +210,7 @@ hdr=$(curl -sI "$BASE/home/")
 check "nosniff başlığı / header" has "$hdr" '^x-content-type-options: nosniff'
 check "Referrer-Policy: no-referrer" has "$hdr" '^referrer-policy: no-referrer'
 check "nginx sürümü gizli / version hidden" has "$hdr" '^server: nginx[[:space:]]*$'
+check "disk.json: disk sağlığı yazıldı / disk health written" has "$(curl -s "$BASE/home/disk.json")" '"warnings":\['
 check "services.json JSON türünde / served as JSON" has "$(curl -sI "$BASE/home/services.json")" '^content-type: application/json'
 ahdr=$(curl -sI "$BASE/admin/")
 check "panel: X-Frame-Options DENY" has "$ahdr" '^x-frame-options: deny'
@@ -228,6 +229,7 @@ oku=$(curl -s "$BASE/home/oku.html")
 for id in lib book books q random theme frame; do
   if [[ $oku == *"id=\"$id\""* ]]; then ok "okuyucu çubuğu / reader bar: #$id"; else bad "okuyucuda #$id yok / reader lacks #$id"; fi
 done
+check "ana sayfada TR/EN seçimi / homepage has TR/EN choice" has "$(curl -s "$BASE/home/")" 'data-lang="en"'
 check "ana sayfa servis listesini okur / homepage reads services.json" has "$(curl -s "$BASE/home/")" 'services\.json'
 check "acil sayfasında 112 / emergency page lists 112" has "$(curl -s "$BASE/home/acil.html")" '112'
 # Panelin her hata kodu için Türkçe ve İngilizce metni olmalı (API error_code döner, sayfa çevirir).
