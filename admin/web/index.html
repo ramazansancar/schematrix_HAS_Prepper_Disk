@@ -190,13 +190,6 @@ function groups(items){
 const langName = k => (k && tOpt("langs." + k)) || (k ? k.toUpperCase() : t("otherLang"));
 /* Uzun ZIM adları _ ve . sonrasında satır kırar / long ZIM names wrap after _ and . */
 const brk = s => esc(s).replace(/([_.])/g, "$1<wbr>");
-/* Not: content.conf'taki yaklaşık boyut (~27 MB) katalogdaki kesin boyutla değişir; katalog yoksa olduğu gibi.
-   Note: the approximate size from content.conf (~27 MB) is replaced by the exact size from the catalog; as is without it. */
-const noteText = c => {
-  if (!c.latestSize) return c.note || "";
-  const rest = (c.note || "").replace(/^~\s*[\d.,]+\s*[KMGT]i?B\s*/i, "");
-  return `${mb(c.latestSize)}${rest ? " " + rest : ""}`;
-};
 const selected = () => [...document.querySelectorAll("#content input[data-prefix]:checked")];
 
 async function api(path, body){
@@ -257,8 +250,8 @@ async function refresh(){
       <table class="ct"><thead><tr><th class="c-chk"></th><th class="c-item">${t("item")}</th><th class="hide-s">${t("note")}</th><th class="c-dev">${t("onDevice")}</th><th class="c-act"></th></tr></thead><tbody>
       ${items.map(c => `<tr>
         <td><input type="checkbox" aria-label="${esc(c.prefix)}" data-prefix="${esc(c.prefix)}" data-file="${esc(c.installed || "")}"${keep.has(c.prefix) ? " checked" : ""}></td>
-        <td><b>${brk(c.prefix)}</b><div class="small">${esc(c.folder)}</div>${c.installed && c.latest && c.latest !== c.installed ? `<div class="small newver">${t("newVersion")}: ${brk(c.latest)}</div>` : ""}${noteText(c) ? `<div class="small note-s">${esc(noteText(c))}</div>` : ""}</td>
-        <td class="hide-s small">${esc(noteText(c))}</td>
+        <td><b>${brk(c.prefix)}</b><div class="small">${esc(c.folder)}${c.latestSize ? ` · ${t("latest")}: ${mb(c.latestSize)}` : ""}</div>${c.installed && c.latest && c.latest !== c.installed ? `<div class="small newver">${t("newVersion")}: ${brk(c.latest)}</div>` : ""}${c.note ? `<div class="small note-s">${esc(c.note)}</div>` : ""}</td>
+        <td class="hide-s small">${esc(c.note)}</td>
         <td>${c.installed ? `<span class="ok">${brk(c.installed)}</span><div class="small">${mb(c.size)}</div>` : `<span class="small">${t("no")}</span>`}</td>
         <td>${c.installed ? `<button data-del="${esc(c.installed)}">${t("del")}</button>` : ""}</td></tr>`).join("")}
       </tbody></table>`).join("");
