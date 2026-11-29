@@ -211,6 +211,9 @@ check "nosniff başlığı / header" has "$hdr" '^x-content-type-options: nosnif
 check "Referrer-Policy: no-referrer" has "$hdr" '^referrer-policy: no-referrer'
 check "nginx sürümü gizli / version hidden" has "$hdr" '^server: nginx[[:space:]]*$'
 check "disk.json: disk sağlığı yazıldı / disk health written" has "$(curl -s "$BASE/home/disk.json")" '"warnings":\['
+gz() { local h; h=$(curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip' "$BASE$1"); has "$h" '^content-encoding: gzip'; }
+check "gzip: ana sayfa / homepage" gz /home/
+check "gzip: has.js" gz /home/has.js
 check "services.json JSON türünde / served as JSON" has "$(curl -sI "$BASE/home/services.json")" '^content-type: application/json'
 ahdr=$(curl -sI "$BASE/admin/")
 check "panel: X-Frame-Options DENY" has "$ahdr" '^x-frame-options: deny'
