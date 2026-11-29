@@ -7,7 +7,9 @@
 # The base image is pinned by version, the Kiwix binaries by version + SHA-256.
 
 # ---------------------------------------------------------------- kiwix-tools (resmî, statik / official, static)
-FROM alpine:3.24.4 AS kiwix
+# Yalnız indirip açar, hedef ikiliyi çalıştırmaz: derleyicinin mimarisinde (QEMU'suz) çalışır.
+# Only downloads and unpacks, never runs the target binaries: runs on the build machine's arch (no QEMU).
+FROM --platform=$BUILDPLATFORM alpine:3.24.4 AS kiwix
 ARG TARGETARCH
 ARG TARGETVARIANT
 ARG KIWIX_VERSION=3.8.2
@@ -46,6 +48,20 @@ RUN go vet ./... && go test ./...
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} GOARM=${TARGETVARIANT#v} \
     go build -trimpath -ldflags "-s -w" -o /out/has-admin .
 
+# ---------------------------------------------------------------- boyutlar / sizes
+# İmaj derlenirken Kiwix kataloğundan güncel kesin boyutlar (config/sizes.json'un yerine); haftalık derleme
+# tazeler. Katalog erişilemezse repodaki liste kalır. Derleyicinin mimarisinde bir kez çalışır.
+# Current exact sizes from the Kiwix catalog at build time (replacing config/sizes.json); the weekly build keeps
+# them fresh. If the catalog is unreachable, the list in the repo stays. Runs once, on the build machine's arch.
+# Ayrı aşama: hedef mimariden bağımsız olduğu için beş mimari için tek kez (4,4 MB katalog) indirilir ve önbellekte kalır.
+# Separate stage: it does not depend on the target, so the 4.4 MB catalog is fetched once for all five platforms and cached.
+FROM --platform=$BUILDPLATFORM alpine:3.24.4 AS sizes
+# hadolint ignore=DL3018
+RUN apk add --no-cache bash curl
+COPY config/ /src/config/
+COPY scripts/catalog-sizes.sh /src/scripts/
+RUN SIZES_OUT=/src/config/sizes.json bash /src/scripts/catalog-sizes.sh || true
+
 # ---------------------------------------------------------------- imaj / image
 FROM alpine:3.24.4
 # apk upgrade: taban imajdan sonra çıkan güvenlik düzeltmeleri her derlemede gelir.
@@ -60,6 +76,7 @@ RUN apk upgrade --no-cache \
 COPY --from=kiwix --chmod=0755 /out/kiwix-serve /out/kiwix-manage /usr/local/bin/
 COPY --from=admin --chmod=0755 /out/has-admin /usr/local/bin/has-admin
 COPY config/ /opt/has/config/
+COPY --from=sizes /src/config/sizes.json /opt/has/config/sizes.json
 COPY scripts/ /opt/has/scripts/
 COPY www/ /opt/has/www/
 COPY docker/nginx.conf /etc/nginx/nginx.conf

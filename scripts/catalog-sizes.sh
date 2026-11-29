@@ -29,11 +29,21 @@ fi
 json() { local s=${1//\\/\\\\}; printf '"%s"' "${s//\"/\\\"}"; }
 items=""
 n=0
+
+# Önceki dosya: katalogda bulunamayan içeriğin eski değeri korunur (kesik ya da eksik katalog dosyayı bozmaz).
+# Previous file: an item missing from the catalog keeps its old value (a cut or partial catalog cannot spoil the file).
+old=""
+[ -s "$OUT" ] && old=$(cat "$OUT")
+kept=0
 while read -r folder prefix _; do
   case "$folder" in '' | \#*) continue ;; esac
   # Katalog satırı / catalog line:  href="https://.../<prefix>_YYYY-MM.zim.meta4" ... length="<bytes>"
   entry=$(grep -oE "href=\"https://[^\"]*/${prefix}_[0-9]{4}-[0-9]{2}[a-z]?\.zim\.meta4\"[^>]*length=\"[0-9]+\"" "$CAT" | sort -u | tail -1)
-  [ -n "$entry" ] || continue
+  if [ -z "$entry" ]; then
+    prev=$(grep -oE "\"${prefix//./\.}\":\{\"file\":\"[^\"]*\",\"bytes\":[0-9]+\}" <<<"$old" | head -1)
+    if [ -n "$prev" ]; then items+="${items:+,}$prev"; kept=$((kept + 1)); fi
+    continue
+  fi
   file=$(sed -E 's#^href="[^"]*/([^/"]*)\.meta4".*#\1#' <<<"$entry")
   bytes=$(sed -E 's/.*length="([0-9]+)".*/\1/' <<<"$entry")
   items+="${items:+,}$(json "$prefix"):{\"file\":$(json "$file"),\"bytes\":$bytes}"
@@ -44,4 +54,4 @@ done <"$CONF"
 mkdir -p "$(dirname "$OUT")"
 printf '{"checked":"%s","items":{%s}}\n' "$(date -Is)" "$items" >"$OUT.tmp"
 chmod 644 "$OUT.tmp" && mv "$OUT.tmp" "$OUT"
-echo "Boyutlar / sizes: $n içerik / items → $OUT"
+echo "Boyutlar / sizes: $n içerik / items (+$kept eski / kept) → $OUT"
