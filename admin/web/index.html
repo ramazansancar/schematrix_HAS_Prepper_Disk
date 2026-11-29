@@ -221,6 +221,8 @@ async function api(path, body){
   const opt = body === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)};
   const r = await fetch(P + "/api/" + path, {credentials:"same-origin", ...opt});
   const d = await r.json().catch(() => ({}));
+  // Oturum düştüyse (süre doldu, şifre değişti) giriş ekranına dön / expired session (timeout, password change): back to the login form
+  if (r.status === 401 && d.error_code === "login_required" && path !== "session") { clearTimeout(timer); start(); }
   if (!r.ok) throw new Error(d.error_code ? errText(d.error_code, d) : (d.message || "HTTP " + r.status));
   return d;
 }
