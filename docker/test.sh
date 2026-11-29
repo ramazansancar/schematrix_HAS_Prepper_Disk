@@ -222,6 +222,8 @@ for p in /home/ /home/has.js /home/acil.html /home/oku.html; do
   check "gzip_static: açılınca aynı / unpacks to the same page: $p" gz_same "$p"
 done
 check "gzip: Vary: Accept-Encoding" has "$(curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip' "$BASE/home/has.js")" '^vary: accept-encoding'
+# Kiwix içerik sayfalarının istediği simge: 404 yerine boş cevap (konsolda hata yok) / no 404 for the icon Kiwix pages ask for
+check "favicon.ico: 204" test "$(code "$BASE/favicon.ico")" = 204
 check "services.json JSON türünde / served as JSON" has "$(curl -sI "$BASE/home/services.json")" '^content-type: application/json'
 ahdr=$(curl -sI "$BASE/admin/")
 check "panel: X-Frame-Options DENY" has "$ahdr" '^x-frame-options: deny'

@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HAS_PrepperDisk · Yönetim / Admin</title>
+<meta name="description" content="HAS yönetim paneli / HAS admin panel">
+<!-- Simge: panelin CSP'si (default-src 'self') data: adresine izin vermez; /favicon.ico nginx'te boş cevap.
+     Icon: the panel CSP (default-src 'self') blocks data: URLs; /favicon.ico gets an empty answer from nginx. -->
 <script src="/home/has.js"></script>
 <style>
   body{margin:0;background:#E5E5E5;font:13px Verdana,Arial,sans-serif;color:#000}
@@ -214,9 +217,11 @@ async function start(){
   const s = await api("session");
   $("setup").hidden = !s.setup;
   $("login").hidden = s.setup || !!s.user;
-  $("panel").hidden = !s.user;
+  if (!s.user) $("panel").hidden = true;
   $("who").innerHTML = s.user ? `· ${esc(s.user)} · <a href="#" id="out">${t("logout")}</a>` : "";
-  if (s.user) { $("out").onclick = async e => { e.preventDefault(); await api("logout", {}); start(); }; refresh(); }
+  // Panel ilk veriler gelince açılır; boş tablolar dolarken sayfa kaymaz.
+  // The panel shows once the first data is in; the page does not jump while empty tables fill.
+  if (s.user) { $("out").onclick = async e => { e.preventDefault(); await api("logout", {}); start(); }; await refresh(); $("panel").hidden = false; }
 }
 
 $("setup").onsubmit = async e => {

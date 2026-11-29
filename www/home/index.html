@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HAS_PrepperDisk :: Ana Sayfa</title>
+<meta name="description" content="Çevrimdışı kitaplık: ansiklopedi, sağlık, hayatta kalma ve tamir rehberleri / Offline library: encyclopedia, health, survival and repair guides">
+<link rel="icon" href="data:,">
 <script src="/home/has.js"></script>
 <style>
   body{margin:0;background:#E5E5E5;color:#000;font-family:Verdana,Tahoma,Arial,sans-serif;font-size:11px}
@@ -297,6 +299,7 @@ const has = (services, name) => {
 };
 
 function render(books, services){
+  const waiting = books === undefined;
   // Dil değişince yeniden çizilir: önceki satırlar ve seçenekler silinir, seçim korunur.
   // Redrawn when the language changes: old rows and options are removed, the selection is kept.
   const table = document.getElementById("forums");
@@ -320,7 +323,8 @@ function render(books, services){
     for (const i of c.items) {
       total++;
       let url = i.url && has(services, i.service) ? i.url : null, status = url ? t("installed") : t("notYet");
-      if (i.zim) {
+      if (waiting) { url = null; status = "…"; }
+      else if (i.zim) {
         if (books === null) { url = "/kiwix/"; status = t("openLib"); }
         else {
           const b = books.filter(b => b.id.startsWith(i.zim + "_")).sort((a,z) => a.id < z.id ? 1 : -1)[0];
@@ -361,7 +365,7 @@ function render(books, services){
   }
   table.insertAdjacentHTML("beforeend", html);
   if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
-  document.getElementById("stats").innerHTML = t("stats")(total, ready);
+  document.getElementById("stats").innerHTML = waiting ? "…" : t("stats")(total, ready);
 }
 
 /* Saat, telefonun değil Pi'nin saatidir: HTTP yanıtının Date başlığından okunur.
@@ -418,6 +422,9 @@ function serviceSize(services, name){
   return s.bytes ? formatBytes(s.bytes) : s.typical ? "~" + formatBytes(s.typical) : "";
 }
 const loadSizes = () => fetch("/home/sizes.json", {cache:"no-store"}).then(r => r.ok ? r.json() : {}).then(d => { sizes = d.items || {}; }).catch(() => {});
+/* Satırlar veri beklenmeden çizilir (durum "…"), veri gelince yerinde güncellenir: sayfa yüklenirken kaymaz.
+   Rows are drawn before the data arrives (status "…") and updated in place: the page does not jump while loading. */
+render(undefined, undefined);
 Promise.all([loadBooks(), loadServices(), loadSizes()]).then(([books, services]) => { loaded = [books, services]; render(books, services); });
 </script>
 <script>
