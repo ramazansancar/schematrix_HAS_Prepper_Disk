@@ -8,6 +8,8 @@ async function openPanel(page) {
   await page.click('[data-lang="tr"]');
   await expect(page.locator('#panel')).toBeVisible();
   await expect(page.locator('h3.grp').first()).toBeVisible();
+  // Bildirim yalnız iş başlayınca/bitince görünür / the notice only shows when a job starts or ends
+  await expect(page.locator('#toast')).toBeHidden();
 }
 
 test.describe('yönetim paneli / admin panel', () => {
@@ -158,6 +160,8 @@ test.describe('yönetim paneli / admin panel', () => {
     await expect(group).not.toBeChecked();
     await expect(page.locator('#toast')).toBeVisible();
     await expect(page.locator('#toastMsg')).toContainText('İndirme başladı');
+    await page.click('#toastClose');
+    await expect(page.locator('#toast')).toBeHidden();
   });
 
   test('indirme sürerken satır durumu ve bitince bildirim / row status during a download and a notice at the end', async ({
