@@ -107,9 +107,21 @@ wait_job() {
   return 1
 }
 
-setup_code_logged() { docker logs "$NAME" 2>&1 | grep -q 'first-run setup code: '; }
-nosniff() { curl -sI "$BASE/home/" | grep -qi '^x-content-type-options: nosniff'; }
-cookie_flags() { grep -i '^set-cookie:' "$WORK/h" | grep -i httponly | grep -qi 'samesite=strict'; }
+# Sağlık kontrolü yalnız nginx'e bakar; panel QEMU'da birkaç saniye sonra açılabilir, kurulum kodunu bekle.
+# Kayıt önce değişkene alınır (| grep -q + pipefail SIGPIPE'a takılabilir).
+# The healthcheck only covers nginx; under QEMU the panel can start a few seconds later, so wait for the code.
+# The log is captured first (| grep -q with pipefail can hit SIGPIPE).
+setup_code_logged() {
+  local logs
+  for _ in $(seq 1 "$TIMEOUT"); do
+    logs=$(docker logs "$NAME" 2>&1)
+    [[ $logs == *'first-run setup code: '* ]] && return 0
+    sleep 1
+  done
+  return 1
+}
+nosniff() { local h; h=$(curl -sI "$BASE/home/"); grep -qi '^x-content-type-options: nosniff' <<<"$h"; }
+cookie_flags() { local c; c=$(grep -i '^set-cookie:' "$WORK/h"); [[ ${c,,} == *httponly* && ${c,,} == *samesite=strict* ]]; }
 
 echo "# imaj / image: $IMAGE ${PLATFORM:+($PLATFORM)}"
 docker volume create "$VOL" >/dev/null
@@ -185,7 +197,8 @@ if [ "$DOWNLOAD" = 1 ]; then
   F=$(grep -o "\"name\":\"${ZIM}_[^\"]*\.zim\"" <<<"$BODY" | head -1 | cut -d'"' -f4)
   found=0
   for _ in $(seq 1 30); do
-    if curl -s "$BASE/kiwix/catalog/v2/entries?count=-1" | grep -q "$ZIM"; then found=1; break; fi
+    catalog=$(curl -s "$BASE/kiwix/catalog/v2/entries?count=-1")
+    if [[ $catalog == *"$ZIM"* ]]; then found=1; break; fi
     sleep 1
   done
   check "Kiwix kataloğunda / in the Kiwix catalog: $F" test "$found" = 1
@@ -221,11 +234,14 @@ req GET /status; expect "çıkıştan sonra durum kapalı / status closed after 
 # ---------------------------------------------------------------- güvenlik / security
 ps_out=$(docker exec "$NAME" ps -o user,args)
 listen=$(docker exec "$NAME" netstat -ltn 2>/dev/null | awk 'NR>2 {print $4}')
-kiwix_not_root() { grep kiwix-serve <<<"$ps_out" | grep -v grep | grep -qv '^root'; }
-nginx_not_root() { grep -q nginx <<<"$ps_out" && ! grep nginx <<<"$ps_out" | grep -v grep | grep -q '^root'; }
+# Süzme awk ile tek adımda: | grep -q zincirleri pipefail altında SIGPIPE'a takılabilir.
+# QEMU altında ps ikinci sütunu {nginx} gösterir; desen bu yüzden başa sabitlenmez.
+# Filtering in one awk step: | grep -q chains can hit SIGPIPE under pipefail.
+# Under QEMU ps shows {nginx} in the second column, so the pattern is not anchored.
+kiwix_not_root() { awk '$2 ~ /kiwix-serve/ {n++; if ($1 == "root") r++} END {exit !(n > 0 && r == 0)}' <<<"$ps_out"; }
+nginx_not_root() { awk '$2 ~ /nginx/ {n++; if ($1 == "root") r++} END {exit !(n > 0 && r == 0)}' <<<"$ps_out"; }
 only_8080_outside() {
-  grep -q ':8080$' <<<"$listen" &&
-    ! grep -vE '^(127\.0\.0\.1:[0-9]+|0\.0\.0\.0:8080|:::8080|\[::\]:8080)$' <<<"$listen" | grep -q .
+  awk '/:8080$/ {p++; next} !/^127\.0\.0\.1:[0-9]+$/ {o++} END {exit !(p > 0 && o == 0)}' <<<"$listen"
 }
 root_fs_read_only() { ! docker exec "$NAME" touch /opt/has/yazilabilir 2>/dev/null; }
 check "kiwix-serve root değil / not root" kiwix_not_root
