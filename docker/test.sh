@@ -374,7 +374,9 @@ if [ -n "$F" ]; then
   req POST /delete "{\"file\":\"$F\",\"password\":\"$PASS\"}"; expect "şifreyle silme / delete with password" 200 removed
   wait_job library
   req GET /status
-  if [[ $BODY != *"$F"* ]]; then ok "silinen dosya listede yok / deleted file gone"; else bad "silinen dosya hâlâ listede / still listed: $F"; fi
+  # Yalnız diskteki ZIM listesine bakılır; "latest" alanı katalogdaki aynı adı taşıyabilir.
+  # Only the ZIM list on disk is checked; the "latest" field may carry the same name from the catalog.
+  if [[ $BODY != *"\"name\":\"$F\""* && $BODY != *"\"installed\":\"$F\""* ]]; then ok "silinen dosya listede yok / deleted file gone"; else bad "silinen dosya hâlâ listede / still listed: $F"; fi
   check ".sha256 de silindi / .sha256 removed too" test "$(docker exec "$NAME" sh -c 'ls /library/zims/content | grep -c sha256 || true')" = 0
   check "Kiwix kataloğundan çıktı / removed from the Kiwix catalog" catalog_has no
 fi
