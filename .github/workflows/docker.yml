@@ -12,39 +12,39 @@ name: Docker
 
 on:
   push:
-    branches: ['**']
-    tags: ['v*']
+    branches: ["**"]
+    tags: ["v*"]
     paths:
-      - 'docker/**'
-      - 'admin/**'
-      - 'scripts/services.sh'
-      - 'scripts/services.d/**'
-      - 'scripts/install-homepage.sh'
-      - 'compose.yaml'
-      - '.dockerignore'
-      - 'config/**'
-      - 'scripts/download-content.sh'
-      - 'scripts/verify-content.sh'
-      - 'www/**'
-      - 'e2e/**'
-      - '.github/workflows/docker.yml'
+      - "docker/**"
+      - "admin/**"
+      - "scripts/services.sh"
+      - "scripts/services.d/**"
+      - "scripts/install-homepage.sh"
+      - "compose.yaml"
+      - ".dockerignore"
+      - "config/**"
+      - "scripts/download-content.sh"
+      - "scripts/verify-content.sh"
+      - "www/**"
+      - "e2e/**"
+      - ".github/workflows/docker.yml"
   pull_request:
     paths:
-      - 'docker/**'
-      - 'admin/**'
-      - 'scripts/services.sh'
-      - 'scripts/services.d/**'
-      - 'scripts/install-homepage.sh'
-      - 'compose.yaml'
-      - '.dockerignore'
-      - 'config/**'
-      - 'scripts/download-content.sh'
-      - 'scripts/verify-content.sh'
-      - 'www/**'
-      - 'e2e/**'
-      - '.github/workflows/docker.yml'
+      - "docker/**"
+      - "admin/**"
+      - "scripts/services.sh"
+      - "scripts/services.d/**"
+      - "scripts/install-homepage.sh"
+      - "compose.yaml"
+      - ".dockerignore"
+      - "config/**"
+      - "scripts/download-content.sh"
+      - "scripts/verify-content.sh"
+      - "www/**"
+      - "e2e/**"
+      - ".github/workflows/docker.yml"
   schedule:
-    - cron: '23 4 * * 1'
+    - cron: "23 4 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -87,7 +87,7 @@ jobs:
           # kapatıyor (actions/runner-images#14790, moby/profiles#21; 29.4.3'te düzeldi). 24.04'te Docker 28.0.4.
           # 386 on ubuntu-24.04: ubuntu-latest (26.04) ships Docker 29.4.2, which blocks socketcall on 32-bit x86
           # (actions/runner-images#14790, moby/profiles#21; fixed in 29.4.3). 24.04 has Docker 28.0.4.
-          - { platform: linux/386, scope: '386', runner: ubuntu-24.04, qemu: false, full: false }
+          - { platform: linux/386, scope: "386", runner: ubuntu-24.04, qemu: false, full: false }
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -126,7 +126,7 @@ jobs:
         env:
           # Adı okunmayan .dockerbuild kayıtları yüklenmesin; özet yine yazılır.
           # Do not upload the opaque .dockerbuild records; the summary is still written.
-          DOCKER_BUILD_RECORD_UPLOAD: 'false'
+          DOCKER_BUILD_RECORD_UPLOAD: "false"
         with:
           context: .
           file: docker/Dockerfile
@@ -170,7 +170,7 @@ jobs:
 
       - name: İmaj testi / image test
         env:
-          HAS_TEST_TIMEOUT: '600'
+          HAS_TEST_TIMEOUT: "600"
           HAS_TEST_LOGS: ${{ runner.temp }}/report/container.log
           PLATFORM: ${{ matrix.platform }}
           DOWNLOAD: ${{ matrix.full && '1' || '' }}
@@ -272,7 +272,7 @@ jobs:
 
       - name: Playwright ${{ steps.ver.outputs.playwright }}
         env:
-          CI: '1'
+          CI: "1"
           VERSION: ${{ steps.ver.outputs.playwright }}
           FLAVOR: ${{ matrix.image || 'noble' }}
         run: bash e2e/run.sh "$VERSION" "$FLAVOR"
@@ -330,7 +330,7 @@ jobs:
       - name: Tüm mimariler / all platforms
         uses: docker/build-push-action@v7.4.0
         env:
-          DOCKER_BUILD_RECORD_UPLOAD: 'false'
+          DOCKER_BUILD_RECORD_UPLOAD: "false"
         with:
           context: .
           file: docker/Dockerfile
