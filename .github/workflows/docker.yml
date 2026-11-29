@@ -1,7 +1,9 @@
 name: Docker
 
-# Çok mimarili imajı derler, her mimaride dener (docker/test.sh) ve GitHub Container Registry'ye (ghcr.io) gönderir.
-# Builds the multi-architecture image, tests it on every platform (docker/test.sh) and pushes it to ghcr.io.
+# Çok mimarili imajı derler, her mimaride dener (docker/test.sh), amd64 imajıyla tarayıcı testlerini çalıştırır
+# (e2e/) ve GitHub Container Registry'ye (ghcr.io) gönderir. İmaj bir kez derlenir, tarayıcı testleri onu kullanır.
+# Builds the multi-architecture image, tests it on every platform (docker/test.sh), runs the browser tests with
+# the amd64 image (e2e/) and pushes it to ghcr.io. The image is built once; the browser tests reuse it.
 # Gönderim yalnız tüm testler geçince ve yalnız ana daldan / sürüm etiketinden. Diğer dallarda ve PR'larda
 # yalnız derlenir ve denenir (fork'ta çalışırken de).
 # Pushing happens only after every test passes, and only from the default branch or a version tag.
@@ -24,6 +26,7 @@ on:
       - 'scripts/download-content.sh'
       - 'scripts/verify-content.sh'
       - 'www/**'
+      - 'e2e/**'
       - '.github/workflows/docker.yml'
   pull_request:
     paths:
@@ -38,6 +41,7 @@ on:
       - 'scripts/download-content.sh'
       - 'scripts/verify-content.sh'
       - 'www/**'
+      - 'e2e/**'
       - '.github/workflows/docker.yml'
   schedule:
     - cron: '23 4 * * 1'
@@ -133,6 +137,20 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.scope }}
           cache-to: type=gha,scope=${{ matrix.scope }},mode=max
 
+      # amd64 imajı tarayıcı testlerine artifact olarak geçer; orada yeniden derlenmez.
+      # The amd64 image is handed to the browser tests as an artifact; it is not built again there.
+      - name: İmajı sakla / save the image
+        if: matrix.full && steps.build.outcome == 'success'
+        run: docker save has-disk:ci | gzip -1 > "$RUNNER_TEMP/has-disk-amd64.tar.gz"
+
+      - name: İmaj artifact'ı / image artifact
+        if: matrix.full && steps.build.outcome == 'success'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: has-disk-image-amd64
+          path: ${{ runner.temp }}/has-disk-amd64.tar.gz
+          retention-days: 1
+
       # İmajın içindeki sürümler ve paket listesi rapora / versions and package list inside the image
       - name: İmaj bilgisi / image details
         if: steps.build.outcome == 'success'
@@ -185,9 +203,94 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+  # Tarayıcı testleri (Playwright): ana sayfa, okuyucu, acil sayfası ve panel; masaüstü (Chromium, Firefox,
+  # WebKit) ve telefon/tablet; her Playwright sürümü kendi tarayıcılarıyla (eski telefonlar da bağlanır).
+  # Browser tests (Playwright): homepage, reader, emergency page and panel; desktop (Chromium, Firefox, WebKit)
+  # and phones/tablets; every Playwright version brings its own browsers (old phones connect too).
+  e2e:
+    name: E2E (${{ matrix.name }})
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Destek sınırları: işletim sistemi ya da cihaz için son sürümler ve ESR'ler.
+        # Support limits: the last versions for an OS or a device, and the ESR releases.
+        include:
+          # e2e/package-lock.json'daki sürüm / the version in e2e/package-lock.json
+          - name: latest browsers
+            slug: latest
+          # Firefox 140 güncel ESR / Firefox 140 is the current ESR
+          - name: Chrome 139, Firefox 140 ESR, Safari 26.0
+            slug: chrome139
+            playwright: 1.54.2
+          - name: Chrome 130, Firefox 131, Safari 18.0
+            slug: chrome130
+            playwright: 1.48.2
+          # Chrome 128 macOS 10.15'te son / Chrome 128 is the last one on macOS 10.15
+          - name: Chrome 128, Firefox 128 ESR, Safari 18.0
+            slug: chrome128
+            playwright: 1.46.1
+          # Chrome 116 macOS 10.13/10.14'te, Firefox 115 ESR Windows 7/8.1'de son
+          # Chrome 116 is the last on macOS 10.13/10.14, Firefox 115 ESR the last on Windows 7/8.1
+          - name: Chrome 116, Firefox 115 ESR, Safari 17.0
+            slug: chrome116
+            playwright: 1.37.1
+            image: jammy
+          # Chrome 109 Windows 7/8.1'de, Safari 16 iPhone 8 ve X'te son
+          # Chrome 109 is the last on Windows 7/8.1, Safari 16 the last on the iPhone 8 and X
+          - name: Chrome 109, Firefox 107, Safari 16.4
+            slug: chrome109
+            playwright: 1.29.2
+            image: jammy
+          # Safari 15 iPhone 6s ve 7'de son / Safari 15 is the last on the iPhone 6s and 7
+          - name: Chrome 102, Firefox 99, Safari 15.4
+            slug: chrome102
+            playwright: 1.22.2
+            image: focal
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      # Test işinde derlenen amd64 imajı / the amd64 image built in the test job
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: has-disk-image-amd64
+          path: ${{ runner.temp }}
+
+      - name: İmajı yükle / load the image
+        run: gunzip -c "$RUNNER_TEMP/has-disk-amd64.tar.gz" | docker load
+
+      - name: HAS konteyneri, hesap, iki ZIM / HAS container, account, two ZIMs
+        run: bash e2e/prepare.sh has-disk:ci
+
+      - name: Sürüm / version
+        id: ver
+        env:
+          VERSION: ${{ matrix.playwright }}
+        run: echo "playwright=${VERSION:-$(node -p "require('./e2e/package-lock.json').packages['node_modules/@playwright/test'].version")}" >> "$GITHUB_OUTPUT"
+
+      - name: Playwright ${{ steps.ver.outputs.playwright }}
+        env:
+          CI: '1'
+          VERSION: ${{ steps.ver.outputs.playwright }}
+          FLAVOR: ${{ matrix.image || 'noble' }}
+        run: bash e2e/run.sh "$VERSION" "$FLAVOR"
+
+      - name: Rapor / report
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: e2e-${{ matrix.slug }}-playwright${{ steps.ver.outputs.playwright }}-${{ matrix.image || 'noble' }}
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 14
+          if-no-files-found: ignore
+
   publish:
     name: Yayımla / publish
-    needs: [lint, test]
+    needs: [lint, test, e2e]
     if: >-
       github.event_name != 'pull_request' &&
       (github.ref == 'refs/heads/main' ||
