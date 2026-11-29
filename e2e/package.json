@@ -12,6 +12,7 @@
     "playwright-1.46.1": "npm:@playwright/test@1.46.1",
     "playwright-1.37.1": "npm:@playwright/test@1.37.1",
     "playwright-1.29.2": "npm:@playwright/test@1.29.2",
-    "playwright-1.22.2": "npm:@playwright/test@1.22.2"
+    "playwright-1.22.2": "npm:@playwright/test@1.22.2",
+    "axe-core": "4.14.0"
   }
 }

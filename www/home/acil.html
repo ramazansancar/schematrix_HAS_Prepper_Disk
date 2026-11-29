@@ -55,14 +55,26 @@
   html[data-theme="dark"] .btn:hover{background:#3a4652}
   html[data-theme="dark"] #disk td{color:#ff7b7b}
 
+
+  /* Erişilebilirlik: içeriğe atla bağlantısı ve klavye odağı / accessibility: skip link and keyboard focus */
+  .skip{position:absolute;left:-9999px;top:0;z-index:1000;background:#000;color:#fff;padding:10px 14px;font-weight:bold}
+  .skip:focus{left:8px;top:8px}
+  :focus-visible{outline:3px solid #E8A200;outline-offset:2px}
+  main:focus{outline:none}
+  /* Metin içindeki bağlantılar renkle değil alt çizgiyle de ayrılır / links in text are underlined, not only coloured */
+  td.row1 a,td.src a,.toc a{text-decoration:underline}
 </style>
 </head>
 <body>
+<a class="skip" href="#main">İçeriğe geç</a>
 <div class="wrap"><div class="bodyline">
+  <header>
   <div class="logo">HAS_<span>Prepper</span>Disk</div>
   <div class="crumb"><a href="/home">HAS_PrepperDisk Ana Sayfa</a> &raquo; Acil Durum <span style="float:right"><select class="theme" aria-label="Tema"><option value="system">Tema: Sistem</option><option value="dark">Tema: Koyu</option><option value="light">Tema: Açık</option></select></span></div>
+  </header>
+  <main id="main" tabindex="-1">
 
-  <table class="forumline alarm"><tr><td>Hayati tehlike varsa ve telefon çalışıyorsa: 112</td></tr></table>
+  <table class="forumline alarm" role="note"><tr><td>Hayati tehlike varsa ve telefon çalışıyorsa: 112</td></tr></table>
 
   <div class="toc">
     <a href="#an">Deprem anında</a> &middot; <a href="#enkaz">Enkaz altında</a> &middot;
@@ -164,7 +176,8 @@
       talimatları her zaman önceliklidir.</td></tr>
   </table>
 
-  <div class="copy">HAS_PrepperDisk &middot; Bu sayfa çevrimdışı çalışır, yazdırılabilir.</div>
+  </main>
+  <footer class="copy">HAS_PrepperDisk &middot; Bu sayfa çevrimdışı çalışır, yazdırılabilir.</footer>
 </div></div>
 <script>
 for (const s of document.querySelectorAll("select.theme")) {

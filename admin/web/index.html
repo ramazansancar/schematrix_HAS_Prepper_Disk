@@ -72,19 +72,29 @@
     td,th{padding:8px 4px}
     pre{max-height:240px}
   }
+
+  /* Erişilebilirlik: içeriğe atla bağlantısı ve klavye odağı / accessibility: skip link and keyboard focus */
+  .skip{position:absolute;left:-9999px;top:0;z-index:1000;background:#000;color:#fff;padding:10px 14px;font-weight:bold}
+  .skip:focus{left:8px;top:8px}
+  :focus-visible{outline:3px solid #E8A200;outline-offset:2px}
+  main:focus{outline:none}
+  .small a{display:inline-block;min-height:24px;line-height:24px}
+  .lang button{min-height:24px}
 </style>
 </head>
 <body>
+<a class="skip" href="#main" data-t="skip">İçeriğe geç</a>
 <div class="wrap">
-  <div class="top">
+  <header class="top">
     <h1>HAS_PrepperDisk · <span data-t="title"></span></h1>
     <div class="lang" role="group" aria-label="Dil / Language">
       <select id="theme" class="theme" aria-label="Tema / Theme"><option value="system" data-t="tSystem"></option><option value="dark" data-t="tDark"></option><option value="light" data-t="tLight"></option></select>
       <button type="button" data-lang="tr">TR</button><button type="button" data-lang="en">EN</button>
     </div>
-  </div>
+  </header>
   <div class="small"><a href="/home/" data-t="home"></a> <span id="who"></span></div>
-  <div id="err" class="err" hidden></div>
+  <main id="main" tabindex="-1">
+  <div id="err" class="err" role="alert" hidden></div>
 
   <form id="setup" class="box" hidden>
     <h2 data-t="setup"></h2>
@@ -122,19 +132,20 @@
     <div id="content"></div>
 
     <h2 data-t="job"></h2>
-    <div class="bar"><span id="jobname" class="small">—</span><button id="stop" data-t="stop" hidden></button></div>
-    <pre id="log"></pre>
+    <div class="bar"><span id="jobname" class="small" aria-live="polite">—</span><button id="stop" data-t="stop" hidden></button></div>
+    <pre id="log" tabindex="0" data-title="jobLog"></pre>
   </div>
+</main>
 </div>
 
-<dialog id="confirm">
+<dialog id="confirm" aria-labelledby="confirmTitle">
   <form method="dialog" id="confirmForm">
-    <h2 data-t="delTitle"></h2>
+    <h2 id="confirmTitle" data-t="delTitle"></h2>
     <div class="in">
       <p><span data-t="delQuestion"></span> <b id="confirmFile"></b></p>
       <p class="small" data-t="delHelp"></p>
       <label><span data-t="password"></span><input id="confirmPw" type="password" autocomplete="current-password" required></label>
-      <div id="confirmErr" class="err" hidden></div>
+      <div id="confirmErr" class="err" role="alert" hidden></div>
       <div class="btns"><button type="button" id="confirmCancel" data-t="cancel"></button><button class="danger" id="confirmOk" data-t="del"></button></div>
     </div>
   </form>
@@ -236,7 +247,7 @@ async function refresh(){
         <span class="small">${items.filter(c => c.installed).length}/${items.length} ${t("onDeviceCount")}</span></h3>
       <table class="ct"><thead><tr><th class="c-chk"></th><th class="c-item">${t("item")}</th><th class="hide-s">${t("note")}</th><th class="c-dev">${t("onDevice")}</th><th class="c-act"></th></tr></thead><tbody>
       ${items.map(c => `<tr>
-        <td><input type="checkbox" data-prefix="${esc(c.prefix)}" data-file="${esc(c.installed || "")}"${keep.has(c.prefix) ? " checked" : ""}></td>
+        <td><input type="checkbox" aria-label="${esc(c.prefix)}" data-prefix="${esc(c.prefix)}" data-file="${esc(c.installed || "")}"${keep.has(c.prefix) ? " checked" : ""}></td>
         <td><b>${brk(c.prefix)}</b><div class="small">${esc(c.folder)}</div>${c.note ? `<div class="small note-s">${esc(c.note)}</div>` : ""}</td>
         <td class="hide-s small">${esc(c.note)}</td>
         <td>${c.installed ? `<span class="ok">${brk(c.installed)}</span><div class="small">${mb(c.size)}</div>` : `<span class="small">${t("no")}</span>`}</td>
