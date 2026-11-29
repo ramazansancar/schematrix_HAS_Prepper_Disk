@@ -92,7 +92,7 @@ let books = [], current = "";
    ezmesin: başka kaynaktan gelen yükleme yok sayılır, istenen sayfa yeniden açılır.
    The page asked for but not loaded yet. When the source changes quickly, a late "load" of the previous page must not
    undo the new choice: a load from another source is ignored and the requested page is opened again. */
-let want = null, wantTries = 0, opened = "";
+let want = null, wantTries = 0, opened = "", pickedAll = false;
 const sourceOf = h => h.startsWith("library") ? "library" : h.startsWith("search?") ? "search" : h.split("/")[0];
 
 function applyLang(){
@@ -195,6 +195,7 @@ function hashToSrc(h){
 }
 function open(h){
   if (!h) return;
+  pickedAll = false;
   clearTimeout(libTimer);
   frame.hidden = false; $("msg").hidden = true;
   opened = h;
@@ -245,6 +246,12 @@ frame.addEventListener("load", () => {
   // not write the address back: the new address is opened. (Seen on the iPhone in CI: the choice got lost.)
   const cur = decodeURI(location.hash.slice(1));
   if (cur && cur !== opened && cur !== h) { open(cur); return; }
+  // "Tüm kaynaklar" seçildiyse çerçevedeki sayfanın yüklemesi seçimi geri almaz (CI'da Android'de görüldü).
+  // With "All sources" chosen, a page load in the frame does not undo the choice (seen on Android in CI).
+  if (pickedAll) { frame.dataset.h = h; return; }
+  // Sayfadan çıkılıyorsa (ör. ana sayfa düğmesi) adres yazılmaz: WebKit'te replaceState bekleyen gezinmeyi iptal edebiliyor.
+  // When leaving the page (e.g. the home button) the address is not written: in WebKit replaceState can cancel the pending navigation.
+  if (leaving) return;
   frame.dataset.h = h;
   if (location.hash.slice(1) !== h) history.replaceState(null, "", "#" + h);
   open(h);
@@ -270,6 +277,9 @@ $("theme").value = document.documentElement.dataset.themeChoice || "system";
 $("theme").onchange = () => hasTheme($("theme").value);
 
 window.addEventListener("hashchange", () => open(decodeURI(location.hash.slice(1))));
+let leaving = false;
+window.addEventListener("beforeunload", () => { leaving = true; });
+window.addEventListener("pageshow", () => { leaving = false; });
 
 $("slang").onchange = () => {
   chosenLang = $("slang").value;
@@ -282,7 +292,10 @@ $("slang").onchange = () => {
     if (!p.get("books.name")) { p.set("books.filter.lang", chosenLang); location.hash = "search?" + p.toString(); }
   }
 };
-sel.onchange = () => { location.hash = sel.value ? sel.value : ""; if (!sel.value) setCurrent(""); };
+sel.onchange = () => {
+  if (!sel.value) { pickedAll = true; setCurrent(""); }
+  location.hash = sel.value ? sel.value : "";
+};
 $("book").onclick = e => { e.preventDefault(); if (current) { frame.dataset.h = ""; location.hash = current; open(current); } };
 $("random").onclick = () => {
   const b = current || (books[Math.floor(Math.random() * books.length)] || {}).name;
