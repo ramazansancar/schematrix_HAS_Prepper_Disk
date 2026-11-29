@@ -379,7 +379,10 @@ if [ -n "$F" ]; then
   docker restart "$NAME" >/dev/null
   wait_healthy
   check "kütüphane ZIM'lerden yeniden kuruldu / library rebuilt from the ZIMs" catalog_has yes
-  req POST /delete "{\"file\":\"$F\",\"password\":\"$PASS\"}"; expect "şifreyle silme / delete with password" 200 removed
+  # Seçilenlerden biri yoksa hiçbiri silinmez / if one of the selection is missing, none is deleted
+  req POST /delete "{\"files\":[\"$F\",\"yok_2026-01.zim\"],\"password\":\"$PASS\"}"; expect "seçilenlerde olmayan dosya / missing file in the selection" 404 file_not_found
+  check "hatalı seçimde dosya kaldı / file kept after the failed request" catalog_has yes
+  req POST /delete "{\"files\":[\"$F\"],\"password\":\"$PASS\"}"; expect "seçilenleri şifreyle silme / delete selected with password" 200 removed
   wait_job library
   req GET /status
   # Yalnız diskteki ZIM listesine bakılır; "latest" alanı katalogdaki aynı adı taşıyabilir.

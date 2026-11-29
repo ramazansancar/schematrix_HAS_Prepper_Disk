@@ -108,6 +108,9 @@ test.describe('yönetim paneli / admin panel', () => {
     await missing.check();
     await page.click('#verifySel');
     await expect(page.locator('#err')).toHaveText('Doğrulamak için cihazda olan içerik seçin.');
+    await page.click('#delSel');
+    await expect(page.locator('#err')).toHaveText('Silmek için cihazda olan içerik seçin.');
+    await expect(page.locator('#confirm')).toBeHidden();
   });
 
   test('seçilenleri doğrula / verify selected', async ({ page }) => {
@@ -134,6 +137,42 @@ test.describe('yönetim paneli / admin panel', () => {
     await page.click('#confirmCancel');
     await expect(page.locator('#confirm')).toBeHidden();
     await expect(page.locator(`button[data-del="${file}"]`)).toBeVisible();
+  });
+
+  test('indirme başlayınca seçim kalkar / starting a download clears the selection', async ({ page }) => {
+    // Gerçek indirme başlatılmaz (ortak iş kuyruğu), sunucu cevabı taklit edilir.
+    // No real download is started (shared job queue); the server answer is mocked.
+    let sent = null;
+    await page.route('**/admin/api/download', (route) => {
+      sent = route.request().postDataJSON();
+      return route.fulfill({ status: 202, contentType: 'application/json', body: '{"started":true}' });
+    });
+    await openPanel(page);
+    const table = page.locator('#content table.ct').first();
+    const boxes = table.locator('input[data-prefix]');
+    const group = page.locator('#content input[data-group]').first();
+    await group.check();
+    await page.click('#dl');
+    await expect.poll(() => sent && sent.prefixes.length).toBe(await boxes.count());
+    for (let i = 0; i < (await boxes.count()); i++) await expect(boxes.nth(i)).not.toBeChecked();
+    await expect(group).not.toBeChecked();
+  });
+
+  test('seçilenleri sil penceresi, vazgeç / delete selected dialog, cancel', async ({ page }) => {
+    test.skip(!BOOKS.length, 'kitap yok / no books');
+    await openPanel(page);
+    const files = BOOKS.map((b) => `${b}.zim`);
+    for (const f of files) await page.locator(`#content input[data-file="${f}"]`).check();
+    // Cihazda olmayan seçim pencereye girmez / a selected item that is not on the device stays out
+    await page.locator('#content input[data-prefix][data-file=""]').first().check();
+    await page.click('#delSel');
+    await expect(page.locator('#confirm')).toBeVisible();
+    await expect(page.locator('#confirmQ')).toHaveText(files.length > 1 ? 'Silinecek dosyalar:' : 'Silinecek dosya:');
+    await expect(page.locator('#confirmFile')).toHaveText(files.join('\n'));
+    await expect(page.locator('#confirmPw')).toHaveValue('');
+    await page.click('#confirmCancel');
+    await expect(page.locator('#confirm')).toBeHidden();
+    for (const f of files) await expect(page.locator(`button[data-del="${f}"]`)).toBeVisible();
   });
 
   test('tema seçimi / theme choice', async ({ page }) => {

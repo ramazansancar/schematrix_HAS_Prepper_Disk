@@ -487,17 +487,40 @@ func (a *app) verify(w http.ResponseWriter, r *http.Request) {
 }
 
 // remove silmeden önce oturumdaki kullanıcının şifresini yeniden ister; şifre sunucuda doğrulanır,
-// yanlış denemeler giriş ile aynı sınıra takılır.
+// yanlış denemeler giriş ile aynı sınıra takılır. Tek dosya ("file") ya da seçilenler ("files") silinir;
+// biri bile geçersiz ya da yoksa hiçbiri silinmez. Kiwix kütüphanesi sonunda bir kez yenilenir.
 // remove asks for the logged-in user's password again before deleting; it is checked on the server
-// and wrong attempts count towards the same limit as logins.
+// and wrong attempts count towards the same limit as logins. Deletes one file ("file") or the selected
+// ones ("files"); if any is invalid or missing, none is deleted. The Kiwix library is rebuilt once at the end.
 func (a *app) remove(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		File     string `json:"file"`
-		Password string `json:"password"`
+		File     string   `json:"file"`
+		Files    []string `json:"files"`
+		Password string   `json:"password"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || !zimName.MatchString(req.File) {
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		fail(w, http.StatusBadRequest, "bad_request")
+		return
+	}
+	names := req.Files
+	if req.File != "" {
+		names = append([]string{req.File}, names...)
+	}
+	if len(names) == 0 {
 		fail(w, http.StatusBadRequest, "invalid_file")
 		return
+	}
+	seen := map[string]bool{}
+	var files []string
+	for _, f := range names {
+		if !zimName.MatchString(f) {
+			fail(w, http.StatusBadRequest, "invalid_file")
+			return
+		}
+		if !seen[f] {
+			seen[f] = true
+			files = append(files, f)
+		}
 	}
 	ip := clientIP(r)
 	if d := a.lim.blocked(ip); d > 0 {
@@ -515,21 +538,33 @@ func (a *app) remove(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusConflict, "busy")
 		return
 	}
-	p := filepath.Join(a.cfg.zimDir(), req.File)
-	if _, err := os.Stat(p); err != nil {
-		fail(w, http.StatusNotFound, "file_not_found")
-		return
+	for _, f := range files {
+		if _, err := os.Stat(filepath.Join(a.cfg.zimDir(), f)); err != nil {
+			fail(w, http.StatusNotFound, "file_not_found")
+			return
+		}
 	}
-	if err := os.Remove(p); err != nil {
+	removed := []string{}
+	var rmErr error
+	for _, f := range files {
+		p := filepath.Join(a.cfg.zimDir(), f)
+		if rmErr = os.Remove(p); rmErr != nil {
+			break
+		}
+		os.Remove(p + ".sha256")
+		removed = append(removed, f)
+	}
+	if len(removed) > 0 {
+		lib := env("KIWIX_LIB_CMD", "iiab-make-kiwix-lib")
+		if path, err := exec.LookPath(lib); err == nil {
+			a.work.start("library", nil, path)
+		}
+	}
+	if rmErr != nil {
 		fail(w, 500, "server_error")
 		return
 	}
-	os.Remove(p + ".sha256")
-	lib := env("KIWIX_LIB_CMD", "iiab-make-kiwix-lib")
-	if path, err := exec.LookPath(lib); err == nil {
-		a.work.start("library", nil, path)
-	}
-	writeJSON(w, 200, map[string]string{"removed": req.File})
+	writeJSON(w, 200, map[string][]string{"removed": removed})
 }
 
 func (a *app) stopJob(w http.ResponseWriter, r *http.Request) {

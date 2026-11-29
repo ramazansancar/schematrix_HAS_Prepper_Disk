@@ -28,7 +28,7 @@ Ana sayfa: `http://<cihaz-ip>:8080/home/`. İndirme bitince Kiwix yeni içeriği
 
 ### Yönetim paneli
 
-`http://<cihaz-ip>:8080/admin/`: disk ve ZIM durumu, `config/content.conf` listesinden seçip indirme (ilerleme sayfada görünür), doğrulama, silme. İçerik dile göre ayrı tablolarda (Türkçe, İngilizce, çok dilli); gruplar arası birlikte seçilebilir, grubun hepsi tek tıkla seçilir; seçilenler indirilir ya da doğrulanır. Türkçe ve İngilizce.
+`http://<cihaz-ip>:8080/admin/`: disk ve ZIM durumu, `config/content.conf` listesinden seçip indirme (ilerleme sayfada görünür), doğrulama, silme. İçerik dile göre ayrı tablolarda (Türkçe, İngilizce, çok dilli); gruplar arası birlikte seçilebilir, grubun hepsi tek tıkla seçilir; seçilenler indirilir, doğrulanır ya da silinir (silme şifreyle onaylanır); işi başlayan ya da silinen öğelerin seçimi kalkar. Türkçe ve İngilizce.
 
 - **İlk kurulum:** ilk açılışta kurulum kodu kayıtlara yazılır (`docker compose logs has`); kodu bilen kişi yönetici hesabını oluşturur. Repoda varsayılan şifre yok.
 - **Şifre sıfırlama:** `docker compose exec has has-admin reset-password <ad>` rastgele yeni şifre üretip yazar; kendi şifreniz için `echo 'yeni-sifre' | docker compose exec -T has has-admin reset-password <ad> --stdin`. Şifre değişince o kullanıcının açık oturumları kapanır.
@@ -91,7 +91,7 @@ Homepage: `http://<device-ip>:8080/home/`. Kiwix picks up new content without a 
 
 ### Admin panel
 
-`http://<device-ip>:8080/admin/`: disk and ZIM status, pick items from `config/content.conf` and download them (progress shown on the page), verify, delete. Content is shown in one table per language (Turkish, English, multilingual); items can be selected across groups, a whole group with one click, and the selection downloaded or verified. Turkish and English.
+`http://<device-ip>:8080/admin/`: disk and ZIM status, pick items from `config/content.conf` and download them (progress shown on the page), verify, delete. Content is shown in one table per language (Turkish, English, multilingual); items can be selected across groups, a whole group with one click, and the selection downloaded, verified or deleted (deleting asks for the password again); items whose job started or that were deleted are unselected. Turkish and English.
 
 - **First run:** a setup code is written to the logs on first start (`docker compose logs has`); whoever has the code creates the admin account. No default password in the repo.
 - **Password reset:** `docker compose exec has has-admin reset-password <name>` prints a new random password; to set your own: `echo 'new-password' | docker compose exec -T has has-admin reset-password <name> --stdin`. Changing a password ends that user's open sessions.

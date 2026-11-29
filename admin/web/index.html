@@ -33,6 +33,7 @@
   dialog h2{margin:0}
   dialog .in{padding:10px 12px}
   dialog .btns{display:flex;gap:8px;justify-content:flex-end}
+  #confirmFile{display:block;white-space:pre-line;overflow-wrap:anywhere;max-height:40vh;overflow:auto}
   button.danger{background:#B00000;color:#fff;border:1px solid #B00000}
   h3.grp{font-size:13px;margin:14px 0 0;padding:6px 8px;background:#EEF2F5;border-left:4px solid #006699;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
   h3.grp label{display:flex;gap:6px;align-items:center;cursor:pointer}
@@ -128,6 +129,7 @@
       <button id="dl" data-t="download"></button>
       <button id="verifySel" data-t="verifySel"></button>
       <button id="verify" data-t="verify"></button>
+      <button id="delSel" class="danger" data-t="delSel"></button>
       <span class="small" data-t="contentHelp" data-html></span>
     </div>
     <!-- Dile göre gruplu tablolar (Türkçe, İngilizce, ...) / tables grouped by language -->
@@ -144,7 +146,7 @@
   <form method="dialog" id="confirmForm">
     <h2 id="confirmTitle" data-t="delTitle"></h2>
     <div class="in">
-      <p><span data-t="delQuestion"></span> <b id="confirmFile"></b></p>
+      <p><span id="confirmQ" data-t="delQuestion"></span> <b id="confirmFile"></b></p>
       <p class="small" data-t="delHelp"></p>
       <label><span data-t="password"></span><input id="confirmPw" type="password" autocomplete="current-password" required></label>
       <div id="confirmErr" class="err" role="alert" hidden></div>
@@ -191,6 +193,11 @@ const langName = k => (k && tOpt("langs." + k)) || (k ? k.toUpperCase() : t("oth
 /* Uzun ZIM adları _ ve . sonrasında satır kırar / long ZIM names wrap after _ and . */
 const brk = s => esc(s).replace(/([_.])/g, "$1<wbr>");
 const selected = () => [...document.querySelectorAll("#content input[data-prefix]:checked")];
+/* İşi başlatılan ya da silinen öğelerin seçimi kalkar (grup kutusu da güncellenir); yanlışlıkla yeniden indirilmez.
+   Items whose job started or that were deleted are unselected (the group box follows); no accidental re-download. */
+function unselect(keep){
+  for (const i of selected()) if (!keep(i)) { i.checked = false; i.dispatchEvent(new Event("change")); }
+}
 
 async function api(path, body){
   const opt = body === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)};
@@ -284,7 +291,7 @@ async function job(){
 $("dl").onclick = async () => {
   const sel = selected().map(i => i.dataset.prefix);
   if (!sel.length) return showErr(t("choose"));
-  try { showErr(""); await api("download", {prefixes: sel}); job(); } catch(x){ showErr(x.message); }
+  try { showErr(""); await api("download", {prefixes: sel}); unselect(i => !sel.includes(i.dataset.prefix)); job(); } catch(x){ showErr(x.message); }
 };
 /* Seçilenlerden yalnız cihazda olanlar doğrulanır / only the selected items on the device are verified */
 $("verifySel").onclick = async () => {
@@ -295,11 +302,22 @@ $("verifySel").onclick = async () => {
 $("verify").onclick = async () => { try { showErr(""); await api("verify", {}); job(); } catch(x){ showErr(x.message); } };
 $("stop").onclick = async () => { try { await api("job/stop", {}); job(); } catch(x){ showErr(x.message); } };
 /* Silme: sayfa içi pencere, şifre sunucuda doğrulanır; şifre alanı her açılışta ve işten sonra temizlenir.
-   Delete: in-page dialog, the password is checked on the server; the field is cleared on open and after use. */
+   Tek dosya (satırdaki Sil) ya da seçilenler (Seçilenleri sil); seçilenlerden yalnız cihazda olanlar silinir.
+   Delete: in-page dialog, the password is checked on the server; the field is cleared on open and after use.
+   One file (the row's Delete) or the selection (Delete selected); only the selected items on the device are deleted. */
 let pending = null;
-function remove(file){
-  pending = file;
-  $("confirmFile").textContent = file;
+$("delSel").onclick = () => {
+  const files = selected().map(i => i.dataset.file).filter(Boolean);
+  if (!files.length) return showErr(t("chooseDelete"));
+  showErr("");
+  remove(files);
+};
+function remove(files){
+  pending = [].concat(files);
+  const q = $("confirmQ");
+  q.dataset.t = pending.length > 1 ? "delQuestionMany" : "delQuestion";
+  q.textContent = t(q.dataset.t);
+  $("confirmFile").textContent = pending.join("\n");
   $("confirmPw").value = "";
   $("confirmErr").hidden = true;
   $("confirm").showModal();
@@ -313,7 +331,9 @@ $("confirmForm").onsubmit = async e => {
   if (!pending || !pw) return;
   $("confirmOk").disabled = true;
   try {
-    await api("delete", {file: pending, password: pw});
+    const done = pending;
+    await api("delete", {files: done, password: pw});
+    unselect(i => !done.includes(i.dataset.file));
     $("confirm").close();
     showErr("");
     refresh();
