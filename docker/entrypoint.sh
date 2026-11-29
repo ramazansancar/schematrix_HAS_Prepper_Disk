@@ -23,10 +23,19 @@ su-exec has kiwix-serve --library --monitorLibrary --address=127.0.0.1 --port=80
 su-exec has nginx -e stderr -g 'daemon off;' &
 # Yönetim paneli root çalışır, çünkü indirme betiği root ister; yalnız 127.0.0.1'de, nginx arkasında dinler.
 # The admin panel runs as root because the download script requires it; it only listens on 127.0.0.1 behind nginx.
-HAS_REPO=/opt/has has-admin &
+# Panel durursa yalnız panel yeniden başlatılır; ana sayfa ve Kiwix açık kalır (afette içerik paneldan önemli).
+# If the panel stops only the panel is restarted; the homepage and Kiwix stay up (content matters more than the panel).
+(
+  while :; do
+    rc=0
+    HAS_REPO=/opt/has has-admin || rc=$?
+    echo "has-admin durdu (çıkış $rc), 10 sn sonra yeniden / has-admin stopped (exit $rc), restarting in 10 s" >&2
+    sleep 10
+  done
+) &
 
-# Biri durursa konteyner de durur, Docker yeniden başlatır (restart: unless-stopped).
-# If either process stops, the container stops and Docker restarts it (restart: unless-stopped).
+# kiwix-serve ya da nginx durursa konteyner de durur, Docker yeniden başlatır (restart: unless-stopped).
+# If kiwix-serve or nginx stops, the container stops and Docker restarts it (restart: unless-stopped).
 set +e
 wait -n
 status=$?
