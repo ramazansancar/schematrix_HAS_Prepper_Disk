@@ -90,6 +90,28 @@ test.describe('acil sayfası / emergency page', () => {
     expect(errors).toEqual([]);
   });
 
+  test('dil: TR ve EN, kaynak satırlarıyla / language: TR and EN, with source lines', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto('/home/acil.html');
+    await page.click('[data-lang="tr"]');
+    await expect(page.locator('.l-tr .alarm')).toBeVisible();
+    await expect(page.locator('.l-en')).toBeHidden();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'tr');
+    await page.click('[data-lang="en"]');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('.l-tr')).toBeHidden();
+    await expect(page.locator('.l-en .alarm')).toContainText('112');
+    await expect(page.locator('#en-water')).toContainText('2 drops per quart or litre');
+    await expect(page.locator('#en-during .src')).toContainText('translated from Turkish');
+    await expect(page.locator('.skip')).toHaveText('Skip to content');
+    // Her bölümün iki dilde de kaynak satırı var / every section has a source line in both languages
+    expect(await page.locator('.l-en td.src').count()).toBe(await page.locator('.l-tr td.src').count());
+    await expectNoHorizontalScroll(page);
+    await page.click('[data-lang="tr"]');
+    await expect(page.locator('.l-tr .alarm')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
   test('ana sayfadan açılır / opens from the homepage', async ({ page }) => {
     await page.goto('/home/');
     await page.locator('a[href="/home/acil.html"]').first().click();

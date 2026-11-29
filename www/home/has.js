@@ -115,6 +115,30 @@
         contents: "Contents: Wikipedia, OpenStreetMap, Kolibri — under their own licences",
       },
     },
+    // Acil sayfasının çerçevesi; içerik (hayati bilgi) iki dilde acil.html'in içinde, kaynaklarıyla.
+    // The emergency page's frame; the content (vital information) is in acil.html in both languages, with sources.
+    emergency: {
+      tr: {
+        title: "HAS_PrepperDisk :: Acil Durum",
+        skip: "İçeriğe geç",
+        home: "HAS_PrepperDisk Ana Sayfa",
+        here: "Acil Durum",
+        tSystem: "Tema: Sistem",
+        tDark: "Tema: Koyu",
+        tLight: "Tema: Açık",
+        footer: "HAS_PrepperDisk · Bu sayfa çevrimdışı çalışır, yazdırılabilir.",
+      },
+      en: {
+        title: "HAS_PrepperDisk :: Emergency",
+        skip: "Skip to content",
+        home: "HAS_PrepperDisk Home",
+        here: "Emergency",
+        tSystem: "Theme: System",
+        tDark: "Theme: Dark",
+        tLight: "Theme: Light",
+        footer: "HAS_PrepperDisk · This page works offline and can be printed.",
+      },
+    },
     reader: {
       tr: {
         skip: "İçeriğe geç",

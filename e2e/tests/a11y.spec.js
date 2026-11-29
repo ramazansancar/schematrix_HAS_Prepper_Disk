@@ -33,6 +33,7 @@ async function audit(page, theme) {
 const pages = [
   { name: 'ana sayfa / homepage', url: '/home/', ready: '#forums td.cat' },
   { name: 'acil / emergency', url: '/home/acil.html', ready: 'body' },
+  { name: 'acil, İngilizce / emergency, English', url: '/home/acil.html', ready: 'body', lang: 'en' },
   { name: 'okuyucu / reader', url: () => `/home/oku.html#${BOOKS[0] || 'library'}`, ready: '.bar' },
   { name: 'panel girişi / panel login', url: '/admin/', ready: '#login:not([hidden])' },
   { name: 'panel', url: '/admin/', ready: 'h3.grp', login: true },
@@ -44,6 +45,7 @@ for (const p of pages) {
       if (p.login) await login(page);
       await page.goto(typeof p.url === 'function' ? p.url() : p.url);
       await page.waitForSelector(p.ready);
+      if (p.lang) await page.click(`[data-lang="${p.lang}"]`);
       const violations = await audit(page, theme);
       expect(violations, violations.join('\n')).toEqual([]);
     });

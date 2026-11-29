@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="tr" data-fixed-lang>
+<html lang="tr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HAS_PrepperDisk :: Acil Durum</title>
+<title data-t="title">HAS_PrepperDisk :: Acil Durum</title>
 <meta name="description" content="Deprem, içme suyu, haberleşme ve afet çantası için resmî kaynaklardan özet / Summary from official sources: earthquake, drinking water, communication, emergency bag">
 <link rel="icon" href="data:,">
 <script src="/home/has.js"></script>
@@ -65,23 +65,35 @@
   main:focus{outline:none}
   /* Metin içindeki bağlantılar renkle değil alt çizgiyle de ayrılır / links in text are underlined, not only coloured */
   td.row1 a,td.src a,.toc a{text-decoration:underline}
+
+  /* Dil: içerik iki dilde sayfada; seçili dilin bloğu görünür (has.js <html lang>'i başta ayarlar, JS yoksa Türkçe).
+     Language: the content is on the page in both languages; the selected one shows (has.js sets <html lang> early;
+     without JS, Turkish). */
+  html[lang="tr"] .l-en,html[lang="en"] .l-tr{display:none}
+  .lang{display:inline-flex;gap:4px;margin-left:8px;vertical-align:middle}
+  .lang button{font:bold 11px Verdana,sans-serif;min-height:24px;min-width:28px;padding:1px 6px;border:1px solid #7F9DB9;background:#FAFAFA;cursor:pointer}
+  .lang button[aria-pressed="true"]{background:#006699;color:#fff;border-color:#006699}
+  html[data-theme="dark"] .lang button{background:#2f3841;color:#e6e6e6;border-color:#6b7780}
+  html[data-theme="dark"] .lang button[aria-pressed="true"]{background:#7cc4ee;color:#151a1e;border-color:#7cc4ee}
+  @media print{ .lang{display:none} }
 </style>
 </head>
 <body>
-<a class="skip" href="#main">İçeriğe geç</a>
+<a class="skip" href="#main" data-t="skip">İçeriğe geç</a>
 <div class="wrap"><div class="bodyline">
   <header>
   <div class="logo">HAS_<span>Prepper</span>Disk</div>
-  <div class="crumb"><a href="/home">HAS_PrepperDisk Ana Sayfa</a> &raquo; Acil Durum <span style="float:right"><select class="theme" aria-label="Tema"><option value="system">Tema: Sistem</option><option value="dark">Tema: Koyu</option><option value="light">Tema: Açık</option></select></span></div>
+  <div class="crumb"><a href="/home" data-t="home">HAS_PrepperDisk Ana Sayfa</a> &raquo; <span data-t="here">Acil Durum</span> <span style="float:right"><select class="theme" aria-label="Tema / Theme"><option value="system" data-t="tSystem">Tema: Sistem</option><option value="dark" data-t="tDark">Tema: Koyu</option><option value="light" data-t="tLight">Tema: Açık</option></select><span class="lang" role="group" aria-label="Dil / Language"><button type="button" data-lang="tr">TR</button><button type="button" data-lang="en">EN</button></span></span></div>
   </header>
   <main id="main" tabindex="-1">
 
+  <div class="l-tr" lang="tr">
   <table class="forumline alarm" role="note"><tr><td>Hayati tehlike varsa ve telefon çalışıyorsa: 112</td></tr></table>
 
   <div class="toc">
     <a href="#an">Deprem anında</a> &middot; <a href="#enkaz">Enkaz altında</a> &middot;
     <a href="#sonra">Deprem sonrasında</a> &middot; <a href="#su">İçme suyu</a> &middot;
-    <a href="#haber">Haberleşme</a> &middot; <a href="#canta">Afet çantası</a>
+    <a href="#haber">Haberleşme</a> &middot; <a href="#co">Karbonmonoksit</a> &middot; <a href="#canta">Afet çantası</a>
   </div>
 
   <table class="forumline" id="an">
@@ -135,7 +147,7 @@
       <li>Etikette oran yazmıyorsa çamaşır suyuyla tahmine dayalı doz verme, suyu kaynat.</li>
       <li>Kaynatma ve çamaşır suyu ağır metalleri, tuzları ve çoğu kimyasalı <b>temizlemez</b>. Üstünde yüzen madde olan, koyu renkli ya da kötü kokan suyu kullanma.</li>
     </ul></td></tr>
-    <tr><td class="src">Kaynak: kaynatma süresi ABD Hastalık Kontrol Merkezi (CDC), “How to Make Water Safe in an Emergency”; çamaşır suyu ABD Çevre Koruma Ajansı (EPA), “Emergency Disinfection of Drinking Water” &mdash; galon (3,8 litre) başına %6’lık çamaşır suyundan 8 damla; litre başına 2 damla buradan hesaplanmıştır.</td></tr>
+    <tr><td class="src">Kaynak: kaynatma süresi ABD Hastalık Kontrol Merkezi (CDC), “How to Make Water Safe in an Emergency”; çamaşır suyu ABD Çevre Koruma Ajansı (EPA), “Emergency Disinfection of Drinking Water” &mdash; EPA ve CDC tablolarında %6’lık çamaşır suyundan litre (quart) başına 2 damla, galon (3,8 litre) başına 8 damla.</td></tr>
   </table>
 
   <table class="forumline" id="haber">
@@ -177,15 +189,127 @@
       “Sağlık ve İlk Yardım” ve “Hayatta Kalma ve Hazırlık” bölümlerinde. Bu sayfa resmi kaynakların özetidir; sağlık ekiplerinin ve yetkililerin
       talimatları her zaman önceliklidir.</td></tr>
   </table>
+  </div>
+
+  <!-- İngilizce: CDC ve EPA bölümleri asıl İngilizce metinden; AFAD ve İstanbul İl Sağlık Müdürlüğü bölümleri
+       Türkçe kaynaklardan çeviri (kaynak satırında belirtilir). Türkçe metinle aynı sırada ve aynı içerikte tutulmalı.
+       English: the CDC and EPA parts use the original English wording; the AFAD and Istanbul Provincial Health
+       Directorate parts are translated from the Turkish sources (said in the source line). Keep it in the same order
+       and with the same content as the Turkish text. -->
+  <div class="l-en" lang="en">
+  <table class="forumline alarm" role="note"><tr><td>If a life is in danger and the phone works: 112</td></tr></table>
+
+  <div class="toc">
+    <a href="#en-during">During an earthquake</a> &middot; <a href="#en-trapped">Trapped under debris</a> &middot;
+    <a href="#en-after">After an earthquake</a> &middot; <a href="#en-water">Drinking water</a> &middot;
+    <a href="#en-comms">Communication</a> &middot; <a href="#en-co">Carbon monoxide</a> &middot; <a href="#en-bag">Emergency bag</a>
+  </div>
+
+  <table class="forumline" id="en-during">
+    <tr><td class="cat">During an earthquake</td></tr>
+    <tr><td class="row1"><ul>
+      <li><b>Drop, cover, hold on:</b> in a safe spot, drop to your knees, take cover protecting your head and neck, and hold on to something fixed so you do not fall.</li>
+      <li>Do not run to the stairs or the exits. Do not go out on a balcony, and do not jump from a balcony or a window.</li>
+      <li>Do not use the lift.</li>
+      <li>Do not strike matches or lighters; do not touch electrical switches.</li>
+      <li>Stay away from cupboards, shelves and windows that are not secured.</li>
+      <li><b>If you are outdoors:</b> drop in an open space away from buildings, trees, poles and power lines. Move away from the foot of slopes and from the seashore.</li>
+      <li><b>If you are in a vehicle:</b> if the spot is safe, pull over to the right without blocking the road, stop, and wait in the vehicle until the shaking ends. If you are somewhere unsafe, such as on a bridge or next to a tree or a pole, stop the vehicle, leave the key in the ignition and go to an open area.</li>
+    </ul></td></tr>
+    <tr><td class="src">Source, translated from Turkish: AFAD Bursa Provincial Directorate, “Deprem” (Earthquake) (bursa.afad.gov.tr/deprem); AFAD Istanbul Provincial Directorate, “Deprem Sonrası İlk 6 Saate Dikkat” (Mind the first 6 hours after an earthquake), 02.03.2021.</td></tr>
+  </table>
+
+  <table class="forumline" id="en-trapped">
+    <tr><td class="cat">If you are trapped under debris</td></tr>
+    <tr><td class="row1"><ul>
+      <li>Check your situation without panicking.</li>
+      <li>If you cannot move, do not attempt anything that risks your life to get out. Rescue teams will try to reach you.</li>
+      <li>Keep your movements under control to save your energy.</li>
+      <li>If you can use your hands or feet, make yourself heard by tapping on water, heating or gas pipes or on the floor.</li>
+      <li>If you can use your voice, listen for the rescue teams and call out to them, but use your energy carefully.</li>
+      <li>Do not strike matches or lighters.</li>
+    </ul></td></tr>
+    <tr><td class="src">Source, translated from Turkish: AFAD Bursa Provincial Directorate, “Deprem” (Earthquake) &mdash; “Yıkıntı altında mahsur kaldıysanız” (If you are trapped under debris).</td></tr>
+  </table>
+
+  <table class="forumline" id="en-after">
+    <tr><td class="cat">After an earthquake</td></tr>
+    <tr><td class="row1"><ul>
+      <li>First make sure you are safe, then see whether anyone around you needs help.</li>
+      <li>Put on your shoes. Check whether you or your family are injured.</li>
+      <li>Turn off the stove and the water valve. If there is <b>no</b> smell of gas, switch off the electricity at the main switch. If you smell gas, close the gas valve, open the windows and doors and leave the building at once.</li>
+      <li>Take your emergency bag, leave the building and <b>walk</b> to the nearest assembly area. Stay there until the authorities call you.</li>
+      <li>Large earthquakes are followed by aftershocks. Do not enter damaged buildings until the shaking has stopped completely. During aftershocks, also drop, cover and hold on.</li>
+      <li>Do not use your car for the first 6 hours, so that emergency vehicles can get through; keep the roads clear.</li>
+      <li>Stay away from damaged buildings and power lines. Help elderly people, babies and people with disabilities.</li>
+    </ul></td></tr>
+    <tr><td class="src">Source, translated from Turkish: AFAD Istanbul Provincial Directorate, “Deprem Sonrası İlk 6 Saate Dikkat”; AFAD Bursa Provincial Directorate, “Deprem” (Earthquake) and “Afete Hazır Aile” (Disaster-ready family).</td></tr>
+  </table>
+
+  <table class="forumline" id="en-water">
+    <tr><td class="cat">Drinking water</td></tr>
+    <tr><td class="row1"><ul>
+      <li>Boil or disinfect water before drinking it if you are not sure it is clean.</li>
+      <li>If water is cloudy, let it settle and filter it through a clean cloth, paper towel, or coffee filter.</li>
+      <li><b>Boiling:</b> bring clear water to a rolling boil for 1 minute (at elevations above 6,500 feet, about 2,000 metres, boil for 3 minutes).</li>
+      <li><b>Bleach:</b> only use regular, unscented chlorine bleach products that are suitable for disinfection and sanitization as indicated on the label. Do not use scented, color safe, or bleaches with added cleaners. If the label says 6% sodium hypochlorite, add <b>2 drops per quart or litre</b> of water. Double the amount of bleach if the water is cloudy, colored, or very cold. Stir and let stand for 30 minutes. The water should have a slight chlorine odor. If it doesn’t, repeat the dosage and let stand for another 15 minutes before use.</li>
+      <li>If the label gives no concentration, do not guess a bleach dose; boil the water instead.</li>
+      <li>Boiling or disinfection will <b>not</b> destroy other contaminants, such as heavy metals, salts, and most other chemicals. Do not use water with floating material in it or water that has a dark color or questionable odor.</li>
+    </ul></td></tr>
+    <tr><td class="src">Source: boiling, US Centers for Disease Control and Prevention (CDC), “How to Make Water Safe in an Emergency”; bleach, US Environmental Protection Agency (EPA), “Emergency Disinfection of Drinking Water” &mdash; in the EPA and CDC tables, 2 drops of 6% bleach per quart or litre, 8 drops per gallon (3.8 litres). Wording from the original English pages.</td></tr>
+  </table>
+
+  <table class="forumline" id="en-comms">
+    <tr><td class="cat">Communication</td></tr>
+    <tr><td class="row1"><ul>
+      <li>Do not make calls through the operator, so that the lines do not get jammed; use text messages and internet-based apps instead.</li>
+      <li>Use the phone only to report emergencies and fires.</li>
+      <li>Listen to the warnings given on the radio and other mass media.</li>
+      <li>Choose a contact person outside the area in advance; everyone in the family lets that person know how they are.</li>
+    </ul></td></tr>
+    <tr><td class="src">Source, translated from Turkish: AFAD Istanbul Provincial Directorate, “Deprem Sonrası İlk 6 Saate Dikkat”; AFAD Bursa Provincial Directorate, “Deprem” (Earthquake) and “Afete Hazır Aile” (Disaster-ready family).</td></tr>
+  </table>
+
+  <table class="forumline" id="en-co">
+    <tr><td class="cat">Protect yourself from carbon monoxide</td></tr>
+    <tr><td class="row1"><ul>
+      <li>Do not run a generator, a barbecue or a car engine in a closed or poorly ventilated place. Tents and caravans count as closed spaces.</li>
+      <li>Where a stove, a water heater or a boiler is used, do not block the ventilation openings; do not sleep in a room with a burning heater.</li>
+      <li>If you have a headache, dizziness, weakness or tiredness, get into fresh air, get others out too, and call 112.</li>
+    </ul></td></tr>
+    <tr><td class="src">Source, translated from Turkish: Istanbul Provincial Health Directorate, <a href="https://istanbulism.saglik.gov.tr/TR-372405/karbonmonoksit-zehirlenmesi.html">“Karbonmonoksit Zehirlenmesi”</a> (Carbon monoxide poisoning).</td></tr>
+  </table>
+
+  <table class="forumline" id="en-bag">
+    <tr><td class="cat">Disaster and emergency bag (first 72 hours)</td></tr>
+    <tr><td class="row1"><ul>
+      <li>Food and water</li>
+      <li>First-aid supplies</li>
+      <li>Torch and whistle</li>
+      <li>Copies of important documents (keep one copy with your contact person outside the area too)</li>
+      <li>Next to your bed: water, a whistle, a torch and shoes</li>
+    </ul></td></tr>
+    <tr><td class="src">Source, translated from Turkish: AFAD Bursa Provincial Directorate, “Afete Hazır Aile” (Disaster-ready family).</td></tr>
+  </table>
+
+  <table class="forumline">
+    <tr><td class="cat">More</td></tr>
+    <tr><td class="row1">Detailed resources on first aid, water treatment and shelter are in the “Health and First Aid” and
+      “Survival and Preparedness” sections of the <a href="/home">homepage</a>. This page is a summary of official sources;
+      instructions from health teams and the authorities always come first.</td></tr>
+  </table>
+  </div>
 
   </main>
-  <footer class="copy">HAS_PrepperDisk &middot; Bu sayfa çevrimdışı çalışır, yazdırılabilir.</footer>
+  <footer class="copy" data-t="footer">HAS_PrepperDisk &middot; Bu sayfa çevrimdışı çalışır, yazdırılabilir.</footer>
 </div></div>
 <script>
 for (const s of document.querySelectorAll("select.theme")) {
   s.value = document.documentElement.dataset.themeChoice || "system";
   s.onchange = () => hasTheme(s.value);
 }
+HAS.apply("emergency");
+document.addEventListener("has-lang", () => HAS.apply("emergency"));
 </script>
 </body>
 </html>
