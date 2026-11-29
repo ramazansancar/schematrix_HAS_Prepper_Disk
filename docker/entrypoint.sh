@@ -26,7 +26,10 @@ HAS_GZIP=1 HAS_SIZES=0 /opt/has/scripts/install-homepage.sh >/dev/null  # boyutl
 # --monitorLibrary: kiwix-serve picks up the library rebuilt by download-content.sh without a restart.
 su-exec has kiwix-serve --library --monitorLibrary --address=127.0.0.1 --port=8081 \
   --urlRootLocation=/kiwix "$LIB" &
-su-exec has nginx -e stderr -g 'daemon off;' &
+# nginx işçileri: çekirdek sayısı, en çok 4; NGINX_WORKERS ile değiştirilebilir / workers: cores, at most 4; NGINX_WORKERS overrides
+workers=${NGINX_WORKERS:-$(nproc 2>/dev/null || echo 1)}
+[ -z "${NGINX_WORKERS:-}" ] && [ "$workers" -gt 4 ] && workers=4
+su-exec has nginx -e stderr -g "daemon off; worker_processes $workers;" &
 # Yönetim paneli root çalışır, çünkü indirme betiği root ister; yalnız 127.0.0.1'de, nginx arkasında dinler.
 # The admin panel runs as root because the download script requires it; it only listens on 127.0.0.1 behind nginx.
 # Panel durursa yalnız panel yeniden başlatılır; ana sayfa ve Kiwix açık kalır (afette içerik paneldan önemli).

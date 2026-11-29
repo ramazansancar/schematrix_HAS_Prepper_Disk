@@ -24,7 +24,7 @@ RESERVE_GB="${RESERVE_GB:-5}"
 BASE=https://download.kiwix.org/zim
 CATALOG_URL="${CATALOG_URL:-https://library.kiwix.org/catalog/v2/entries?count=-1}"
 
-if ! mountpoint -q /library; then
+if ! findmnt -rn --mountpoint /library >/dev/null; then
   if findmnt --fstab --mountpoint /library >/dev/null; then
     echo "HATA / ERROR: /library için ayarlı disk bağlı değil / the configured disk for /library is not mounted" >&2
     echo "Diski bağlayıp tekrar çalıştır / mount the disk and retry: sudo mount /library" >&2
