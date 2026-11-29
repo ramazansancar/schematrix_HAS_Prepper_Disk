@@ -204,9 +204,14 @@ req GET /session; expect "oturum yeniden başlatmada kalır / session survives r
 NOJAR=1 req GET /session; expect "kullanıcı kalıcı / user persists" 200 '"setup":false'
 
 # ---------------------------------------------------------------- komut satırından şifre / CLI password reset
+# Çıktı önce değişkene alınır: doğrudan `| grep -q` ile pipefail, grep erken çıkınca docker exec'i SIGPIPE ile
+# düşürüp yanlış hata verebiliyor (yavaş QEMU'da, arm/v6'da görüldü).
+# The output is captured first: piping into `grep -q` with pipefail can kill docker exec with SIGPIPE when grep
+# exits early, a false failure (seen under slow QEMU on arm/v6).
 reset_out=$(printf '%s\n' "$PASS2" | docker exec -i "$NAME" has-admin reset-password "$ADMIN" --stdin 2>&1)
 reset_rc=$?
-if [ "$reset_rc" = 0 ]; then ok "reset-password --stdin"; else bad "reset-password --stdin (çıkış / exit $reset_rc: $reset_out)"; fi
+if [ "$reset_rc" = 0 ] && [[ $reset_out == *'password changed'* ]]; then ok "reset-password --stdin"
+else bad "reset-password --stdin (çıkış / exit $reset_rc: $reset_out)"; fi
 req GET /session; expect "şifre değişince eski oturum kapanır / old session ends" 200 '"user":""'
 NOJAR=1 req POST /login "{\"user\":\"$ADMIN\",\"password\":\"$PASS\"}"; expect "eski şifre geçmez / old password rejected" 401 wrong_login
 req POST /login "{\"user\":\"$ADMIN\",\"password\":\"$PASS2\"}"; expect "yeni şifreyle giriş / login with new password" 200 "\"user\":\"$ADMIN\""
