@@ -52,7 +52,5 @@ module.exports = {
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  projects: targets
-    .filter(([, device]) => device)
-    .map(([name, device]) => ({ name, use: { ...device } })),
+  projects: targets.filter(([, device]) => device).map(([name, device]) => ({ name, use: { ...device } })),
 };

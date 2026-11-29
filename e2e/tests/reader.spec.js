@@ -2,14 +2,21 @@
 const { test, expect } = require('@playwright/test');
 const { BOOKS, watchErrors, expectNoHorizontalScroll, themeOf } = require('./common');
 
-const frameUrl = (page) => page.evaluate(() => {
-  try { return document.getElementById('frame').contentWindow.location.href; } catch (e) { return ''; }
-});
+const frameUrl = (page) =>
+  page.evaluate(() => {
+    try {
+      return document.getElementById('frame').contentWindow.location.href;
+    } catch (e) {
+      return '';
+    }
+  });
 
 test.describe('okuyucu / reader', () => {
   test.beforeEach(() => test.skip(!BOOKS.length, 'kitap yok / no books (prepare.sh)'));
 
-  test('kitap çerçevede açılır, çubuk telefona sığar / the book opens in the frame, the bar fits phones', async ({ page }) => {
+  test('kitap çerçevede açılır, çubuk telefona sığar / the book opens in the frame, the bar fits phones', async ({
+    page,
+  }) => {
     const errors = watchErrors(page);
     await page.goto(`/home/oku.html#${BOOKS[0]}`);
     await expect.poll(() => frameUrl(page)).toContain(`/kiwix/content/${BOOKS[0]}`);
@@ -24,7 +31,9 @@ test.describe('okuyucu / reader', () => {
     expect(errors).toEqual([]);
   });
 
-  test('içerikteki bağlantı tıklanır, adres güncellenir / links inside the content work and update the address', async ({ page }) => {
+  test('içerikteki bağlantı tıklanır, adres güncellenir / links inside the content work and update the address', async ({
+    page,
+  }) => {
     await page.goto(`/home/oku.html#${BOOKS[0]}`);
     await expect.poll(() => frameUrl(page)).toContain(`/kiwix/content/${BOOKS[0]}`);
     const frame = page.frameLocator('#frame');
@@ -97,16 +106,24 @@ test.describe('kitaplık / library', () => {
     await expect.poll(() => frameUrl(page)).toContain('/kiwix/?has=1');
   });
 
-  test('kitaplıkta kitaba tıklayınca okuyucuda açılır / a book clicked in the library opens in the reader', async ({ page }, testInfo) => {
+  test('kitaplıkta kitaba tıklayınca okuyucuda açılır / a book clicked in the library opens in the reader', async ({
+    page,
+  }, testInfo) => {
     await page.goto('/home/oku.html#library');
     const book = page.frameLocator('#frame').locator('a[href*="viewer#"]').first();
-    const drawn = await book.waitFor({ timeout: 15000 }).then(() => true, () => false);
+    const drawn = await book.waitFor({ timeout: 15000 }).then(
+      () => true,
+      () => false,
+    );
     if (drawn) {
       await book.click();
     } else {
       // Eski tarayıcı: Kiwix kitaplığı liste çizemedi, okuyucu cihazdaki kaynakları düz liste olarak gösterir.
       // Older browser: Kiwix's library drew no list, the reader shows the sources on the device as a plain list.
-      testInfo.annotations.push({ type: 'note', description: 'Kiwix kitaplığı çizilmedi, yedek liste / Kiwix library not drawn, fallback list' });
+      testInfo.annotations.push({
+        type: 'note',
+        description: 'Kiwix kitaplığı çizilmedi, yedek liste / Kiwix library not drawn, fallback list',
+      });
       const fallback = page.locator('#msg ul.fallback a').first();
       await expect(fallback).toBeVisible({ timeout: 20000 });
       await fallback.click();
@@ -119,8 +136,16 @@ test.describe('kitaplık / library', () => {
     await page.goto('/home/oku.html#library');
     await expect.poll(() => frameUrl(page)).toContain('/kiwix/?has=1');
     await page.selectOption('#theme', 'dark');
-    await expect.poll(() => page.evaluate(() => {
-      try { return !!document.getElementById('frame').contentDocument.getElementById('has-dark'); } catch (e) { return false; }
-    })).toBe(true);
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          try {
+            return !!document.getElementById('frame').contentDocument.getElementById('has-dark');
+          } catch (e) {
+            return false;
+          }
+        }),
+      )
+      .toBe(true);
   });
 });

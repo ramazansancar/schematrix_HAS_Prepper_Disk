@@ -29,11 +29,13 @@ test.describe('yönetim paneli / admin panel', () => {
   test('hata metni seçili dilde / error text in the selected language', async ({ page }) => {
     // Sunucu cevabı taklit edilir: gerçek yanlış şifre ortak giriş sınırını tüketirdi.
     // The server answer is mocked: a real wrong password would use up the shared login limit.
-    await page.route('**/admin/api/login', (route) => route.fulfill({
-      status: 401,
-      contentType: 'application/json',
-      body: JSON.stringify({ error_code: 'wrong_login', message: 'Wrong user name or password.' }),
-    }));
+    await page.route('**/admin/api/login', (route) =>
+      route.fulfill({
+        status: 401,
+        contentType: 'application/json',
+        body: JSON.stringify({ error_code: 'wrong_login', message: 'Wrong user name or password.' }),
+      }),
+    );
     await page.goto('/admin/');
     await page.click('[data-lang="tr"]');
     await page.fill('#login input[name="user"]', USER);

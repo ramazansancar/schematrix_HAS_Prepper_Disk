@@ -20,7 +20,9 @@ test.describe('ana sayfa / homepage', () => {
     await expect(page.locator('a[data-service="maps"]')).toBeHidden();
   });
 
-  test('aramada kurulu kitaplar, arama okuyucuda açılır / installed books in search, results open in the reader', async ({ page }) => {
+  test('aramada kurulu kitaplar, arama okuyucuda açılır / installed books in search, results open in the reader', async ({
+    page,
+  }) => {
     await page.goto('/home/');
     for (const b of BOOKS) await expect(page.locator(`#book option[value="${b}"]`)).toHaveCount(1);
     await page.fill('#q', 'water');
@@ -59,7 +61,9 @@ test.describe('ana sayfa / homepage', () => {
     await expect(page.locator('#forums td.cat').first()).toHaveText('Ansiklopedi');
   });
 
-  test('tema: koyu, açık, sistem; yeniden yüklemede kalır / theme: dark, light, system; kept on reload', async ({ page }) => {
+  test('tema: koyu, açık, sistem; yeniden yüklemede kalır / theme: dark, light, system; kept on reload', async ({
+    page,
+  }) => {
     await page.goto('/home/');
     const select = page.locator('select.theme').first();
     await select.selectOption('dark');
