@@ -18,7 +18,7 @@ test.describe('okuyucu / reader', () => {
     page,
   }) => {
     const errors = watchErrors(page);
-    await page.goto(`/home/oku.html#${BOOKS[0]}`);
+    await page.goto(`/home/reader.html#${BOOKS[0]}`);
     await expect.poll(() => frameUrl(page)).toContain(`/kiwix/content/${BOOKS[0]}`);
     await expect(page.frameLocator('#frame').locator('body')).not.toBeEmpty();
     await expectNoHorizontalScroll(page);
@@ -34,7 +34,7 @@ test.describe('okuyucu / reader', () => {
   test('içerikteki bağlantı tıklanır, adres güncellenir / links inside the content work and update the address', async ({
     page,
   }) => {
-    await page.goto(`/home/oku.html#${BOOKS[0]}`);
+    await page.goto(`/home/reader.html#${BOOKS[0]}`);
     await expect.poll(() => frameUrl(page)).toContain(`/kiwix/content/${BOOKS[0]}`);
     const frame = page.frameLocator('#frame');
     const link = frame.locator('a[href]:not([href^="http"]):not([href^="#"]):not([href^="mailto"])').first();
@@ -48,7 +48,7 @@ test.describe('okuyucu / reader', () => {
 
   test('kaynaklar arası geçiş / switching between sources', async ({ page }) => {
     test.skip(BOOKS.length < 2, 'iki kitap gerekir / needs two books');
-    await page.goto(`/home/oku.html#${BOOKS[0]}`);
+    await page.goto(`/home/reader.html#${BOOKS[0]}`);
     for (const b of BOOKS) await expect(page.locator(`#books option[value="${b}"]`)).toHaveCount(1);
     await page.selectOption('#books', BOOKS[1]);
     await expect.poll(() => frameUrl(page)).toContain(`/kiwix/content/${BOOKS[1]}`);
@@ -61,7 +61,7 @@ test.describe('okuyucu / reader', () => {
     test.skip(BOOKS.length < 2, 'iki kitap gerekir / needs two books');
     // Önceki sayfanın geç gelen yüklemesi yeni seçimi ezmemeli (CI'da iPhone'da bir kez görüldü).
     // A late load of the previous page must not undo the new choice (seen once on the iPhone in CI).
-    await page.goto(`/home/oku.html#${BOOKS[0]}`);
+    await page.goto(`/home/reader.html#${BOOKS[0]}`);
     await expect(page.locator(`#books option[value="${BOOKS[1]}"]`)).toHaveCount(1);
     for (const b of [BOOKS[1], BOOKS[0], BOOKS[1]]) await page.selectOption('#books', b);
     await expect.poll(() => frameUrl(page)).toContain(`/kiwix/content/${BOOKS[1]}`);
@@ -79,7 +79,7 @@ test.describe('okuyucu / reader', () => {
     page.on('response', (r) => {
       if (r.url().includes('/kiwix/search')) statuses.push(r.status());
     });
-    await page.goto('/home/oku.html#search?pattern=a');
+    await page.goto('/home/reader.html#search?pattern=a');
     await expect.poll(() => frameUrl(page)).toMatch(/\/kiwix\/search\?.*books\.filter\.lang=(tur|eng)/);
     await expect(page.frameLocator('#frame').locator('body')).not.toContainText('Invalid request');
     expect(statuses.length).toBeGreaterThan(0);
@@ -91,7 +91,7 @@ test.describe('okuyucu / reader', () => {
     page,
   }) => {
     test.skip(BOOKS.length < 2, 'iki dilde kitap gerekir / needs books in two languages');
-    await page.goto(`/home/oku.html#${BOOKS[0]}`);
+    await page.goto(`/home/reader.html#${BOOKS[0]}`);
     await expect.poll(() => frameUrl(page)).toContain(`/kiwix/content/${BOOKS[0]}`);
     // Bir kaynak seçiliyken dil seçimi gizli / hidden while a source is selected
     await expect(page.locator('#slang')).toBeHidden();
@@ -109,7 +109,7 @@ test.describe('okuyucu / reader', () => {
   });
 
   test('arama çerçevede, seçili kaynakta / search runs in the frame, in the selected source', async ({ page }) => {
-    await page.goto(`/home/oku.html#${BOOKS[0]}`);
+    await page.goto(`/home/reader.html#${BOOKS[0]}`);
     await expect.poll(() => frameUrl(page)).toContain(`/kiwix/content/${BOOKS[0]}`);
     await page.fill('#q', 'water');
     await page.press('#q', 'Enter');
@@ -118,7 +118,7 @@ test.describe('okuyucu / reader', () => {
   });
 
   test('rastgele sayfa / random page', async ({ page }) => {
-    await page.goto(`/home/oku.html#${BOOKS[0]}`);
+    await page.goto(`/home/reader.html#${BOOKS[0]}`);
     await expect.poll(() => frameUrl(page)).toContain(`/kiwix/content/${BOOKS[0]}`);
     const before = await frameUrl(page);
     await page.click('#random');
@@ -127,13 +127,13 @@ test.describe('okuyucu / reader', () => {
   });
 
   test('ana sayfa düğmesi / home button', async ({ page }) => {
-    await page.goto(`/home/oku.html#${BOOKS[0]}`);
+    await page.goto(`/home/reader.html#${BOOKS[0]}`);
     await page.click('.bar a.home');
     await expect(page).toHaveURL(/\/home\/$/);
   });
 
   test('dil: TR ve EN / language: TR and EN', async ({ page }) => {
-    await page.goto(`/home/oku.html#${BOOKS[0]}`);
+    await page.goto(`/home/reader.html#${BOOKS[0]}`);
     await page.click('[data-lang="en"]');
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.locator('#books option').first()).toHaveText(/all/i);
@@ -142,7 +142,7 @@ test.describe('okuyucu / reader', () => {
   });
 
   test('tema seçimi / theme choice', async ({ page }) => {
-    await page.goto(`/home/oku.html#${BOOKS[0]}`);
+    await page.goto(`/home/reader.html#${BOOKS[0]}`);
     await page.selectOption('#theme', 'dark');
     expect(await themeOf(page)).toBe('dark');
     await page.selectOption('#theme', 'light');
@@ -155,14 +155,14 @@ test.describe('kitaplık / library', () => {
 
   test('/kiwix/ okuyucunun kitaplığına gider / /kiwix/ goes to the reader library', async ({ page }) => {
     await page.goto('/kiwix/');
-    await expect(page).toHaveURL(/\/home\/oku\.html#library/);
+    await expect(page).toHaveURL(/\/home\/reader\.html#library/);
     await expect.poll(() => frameUrl(page)).toContain('/kiwix/?has=1');
   });
 
   test('kitaplıkta kitaba tıklayınca okuyucuda açılır / a book clicked in the library opens in the reader', async ({
     page,
   }, testInfo) => {
-    await page.goto('/home/oku.html#library');
+    await page.goto('/home/reader.html#library');
     const book = page.frameLocator('#frame').locator('a[href*="viewer#"]').first();
     const drawn = await book.waitFor({ timeout: 15000 }).then(
       () => true,
@@ -186,7 +186,7 @@ test.describe('kitaplık / library', () => {
   });
 
   test('koyu temada kitaplık da koyu / the library follows the dark theme', async ({ page }) => {
-    await page.goto('/home/oku.html#library');
+    await page.goto('/home/reader.html#library');
     await expect.poll(() => frameUrl(page)).toContain('/kiwix/?has=1');
     await page.selectOption('#theme', 'dark');
     await expect

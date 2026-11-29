@@ -181,7 +181,7 @@ check "kütüphane dosyası var / library.xml exists" exists /library/zims/libra
 
 # ---------------------------------------------------------------- ana sayfa ve Kiwix / homepage and Kiwix
 section "web"
-for p in /home/ /home/acil.html /home/oku.html /home/has.js /home/services.json /home/disk.json "/kiwix/?has=1" "/kiwix/catalog/v2/entries?count=-1" /admin/; do
+for p in /home/ /home/acil.html /home/reader.html /home/has.js /home/services.json /home/disk.json "/kiwix/?has=1" "/kiwix/catalog/v2/entries?count=-1" /admin/; do
   c=$(code "$BASE$p")
   if [ "$c" = 200 ]; then ok "GET $p"; else bad "GET $p → $c"; fi
 done
@@ -190,7 +190,7 @@ check "/ → /home/" test "$(location "$BASE/")" = /home/
 # Redirects must be relative: the outside port can differ from the inside one (11-28 bug).
 check "/home → /home/ (göreli / relative)" test "$(location "$BASE/home")" = /home/
 check "/admin → /admin/" test "$(location "$BASE/admin")" = /admin/
-check "/kiwix/ → HAS okuyucusu / reader" test "$(location "$BASE/kiwix/")" = "/home/oku.html#library"
+check "/kiwix/ → HAS okuyucusu / reader" test "$(location "$BASE/kiwix/")" = "/home/reader.html#library"
 check "olmayan sayfa 404 / missing page 404" test "$(code "$BASE/home/yok-boyle-sayfa.html")" = 404
 # Web kökü /library/www/html: ZIM'ler ve panel verisi dışarıdan okunamamalı.
 # The web root is /library/www/html: ZIMs and panel data must not be readable from outside.
@@ -218,7 +218,7 @@ check "gzip: has.js" gz /home/has.js
 # gzip_static: install-homepage.sh writes the .gz copies; unpacked they must equal the page itself (no stale copy).
 check "gzip_static: .gz kopyası / copy: index.html.gz" exists /library/www/html/home/index.html.gz
 gz_same() { local a b; a=$(curl -s "$BASE$1" | sha256sum); b=$(curl -s --compressed "$BASE$1" | sha256sum); [ "$a" = "$b" ]; }
-for p in /home/ /home/has.js /home/acil.html /home/oku.html; do
+for p in /home/ /home/has.js /home/acil.html /home/reader.html; do
   check "gzip_static: açılınca aynı / unpacks to the same page: $p" gz_same "$p"
 done
 check "gzip: Vary: Accept-Encoding" has "$(curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip' "$BASE/home/has.js")" '^vary: accept-encoding'
@@ -232,7 +232,7 @@ check "panel: CSP frame-ancestors 'none'" has "$ahdr" "^content-security-policy:
 
 # Sayfalar dışarıdan kaynak (betik, stil, yazı tipi) yüklememeli: afette internet yok.
 # Pages must not load outside resources (scripts, styles, fonts): there is no internet in a disaster.
-for p in /home/ /home/acil.html /home/oku.html /admin/; do
+for p in /home/ /home/acil.html /home/reader.html /admin/; do
   html=$(curl -s "$BASE$p")
   ext=$(grep -oiE "(src|<link[^>]*href)=[\"']https?://[^\"']*|url\\([\"']?https?://[^)]*|@import" <<<"$html" | head -3)
   if [ -z "$ext" ]; then ok "çevrimdışı, dış kaynak yok / offline, no outside resources: $p"; else bad "dış kaynak / outside resource in $p: $ext"; fi
@@ -241,7 +241,7 @@ for p in /home/ /home/acil.html /home/oku.html /admin/; do
 done
 hasjs=$(curl -s "$BASE/home/has.js")
 check "has.js: tema ve dil / theme and language" has "$hasjs" 'has-theme.*|has-lang'
-oku=$(curl -s "$BASE/home/oku.html")
+oku=$(curl -s "$BASE/home/reader.html")
 for id in lib book books q random theme frame; do
   if [[ $oku == *"id=\"$id\""* ]]; then ok "okuyucu çubuğu / reader bar: #$id"; else bad "okuyucuda #$id yok / reader lacks #$id"; fi
 done

@@ -14,7 +14,7 @@ test.describe('ana sayfa / homepage', () => {
   test('menü kurulu servislere göre / menu follows the installed services', async ({ page }) => {
     await page.goto('/home/');
     await expect(page.locator('a[data-service="kiwix"]')).toBeVisible();
-    await expect(page.locator('a[data-service="kiwix"]')).toHaveAttribute('href', '/home/oku.html#library');
+    await expect(page.locator('a[data-service="kiwix"]')).toHaveAttribute('href', '/home/reader.html#library');
     await expect(page.locator('a[data-service="has-admin iiab-admin"]')).toBeVisible();
     // Harita bu imajda yok: menüde görünmemeli / no map in this image: hidden in the menu
     await expect(page.locator('a[data-service="maps"]')).toBeHidden();
@@ -27,16 +27,16 @@ test.describe('ana sayfa / homepage', () => {
     for (const b of BOOKS) await expect(page.locator(`#book option[value="${b}"]`)).toHaveCount(1);
     await page.fill('#q', 'water');
     await page.locator('#search button, #search [type="submit"]').first().click();
-    await expect(page).toHaveURL(/\/home\/oku\.html#search\?.*pattern=water/);
+    await expect(page).toHaveURL(/\/home\/reader\.html#search\?.*pattern=water/);
   });
 
   test('kitap bağlantısı okuyucuya gider / book links go to the reader', async ({ page }) => {
     test.skip(!BOOKS.length, 'kitap yok / no books');
     await page.goto('/home/');
-    const link = page.locator(`a[href="/home/oku.html#${BOOKS[0]}"]`).first();
+    const link = page.locator(`a[href="/home/reader.html#${BOOKS[0]}"]`).first();
     await expect(link).toBeVisible();
     await link.click();
-    await expect(page).toHaveURL(new RegExp(`/home/oku\\.html#${BOOKS[0].replace(/\./g, '\\.')}`));
+    await expect(page).toHaveURL(new RegExp(`/home/reader\\.html#${BOOKS[0].replace(/\./g, '\\.')}`));
   });
 
   test('dil: TR ve EN, tüm HAS sayfalarında ortak / language: TR and EN, shared by all HAS pages', async ({ page }) => {
@@ -53,7 +53,7 @@ test.describe('ana sayfa / homepage', () => {
     // Seçim panelde ve okuyucuda da geçerli / the choice also applies to the panel and the reader
     await page.goto('/admin/');
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-    await page.goto('/home/oku.html');
+    await page.goto('/home/reader.html');
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await page.goto('/home/');
     await page.click('[data-lang="tr"]');

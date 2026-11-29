@@ -142,7 +142,7 @@
       <div class="slogan" data-t="slogan">Çevrimdışı bilgi arşivi — internet olmasa da açık</div>
     </div>
     <nav class="navlinks" data-title="menu">
-      <a href="/home/acil.html" class="acil" data-t="emergency">Acil Durum</a><a href="/home/oku.html#library" data-service="kiwix" data-t="library">Kütüphane</a><a href="/maps" data-service="maps" data-t="maps">Haritalar</a><a href="/admin" data-service="has-admin iiab-admin" data-t="admin">Yönetim</a> <select class="theme" aria-label="Tema / Theme"><option value="system" data-t="tSystem">Tema: Sistem</option><option value="dark" data-t="tDark">Tema: Koyu</option><option value="light" data-t="tLight">Tema: Açık</option></select><span class="lang" role="group" aria-label="Dil / Language"><button type="button" data-lang="tr">TR</button><button type="button" data-lang="en">EN</button></span>
+      <a href="/home/acil.html" class="acil" data-t="emergency">Acil Durum</a><a href="/home/reader.html#library" data-service="kiwix" data-t="library">Kütüphane</a><a href="/maps" data-service="maps" data-t="maps">Haritalar</a><a href="/admin" data-service="has-admin iiab-admin" data-t="admin">Yönetim</a> <select class="theme" aria-label="Tema / Theme"><option value="system" data-t="tSystem">Tema: Sistem</option><option value="dark" data-t="tDark">Tema: Koyu</option><option value="light" data-t="tLight">Tema: Açık</option></select><span class="lang" role="group" aria-label="Dil / Language"><button type="button" data-lang="tr">TR</button><button type="button" data-lang="en">EN</button></span>
     </nav>
   </header>
   <main id="main" tabindex="-1">
@@ -270,12 +270,12 @@ async function loadBooks(){
       const title = (e.querySelector("title") || {}).textContent || "";
       const id = href.split("/").filter(Boolean).pop();
       // kiwix-serve 3.x /content/ sayfalarını yalnız kendi görüntüleyicisinin içinde açılmak üzere sunar
-      // (sandbox CSP): doğrudan açılınca bağlantılar çalışmaz. HAS okuyucusu (oku.html) içeriği çerçevede
+      // (sandbox CSP): doğrudan açılınca bağlantılar çalışmaz. HAS okuyucusu (reader.html) içeriği çerçevede
       // gösterir; üstte ana sayfa, kütüphane, kaynak seçimi, arama, rastgele makale.
       // kiwix-serve 3.x serves /content/ pages to be shown inside its own viewer (sandbox CSP): opened
-      // directly, links do not work. The HAS reader (oku.html) shows it in a frame with home, library,
+      // directly, links do not work. The HAS reader (reader.html) shows it in a frame with home, library,
       // source picker, search and random article on top.
-      const viewer = "/home/oku.html#" + id;
+      const viewer = "/home/reader.html#" + id;
       books.push({ id, href: viewer, title });
     }
     return books;
@@ -389,8 +389,8 @@ document.getElementById("search").addEventListener("submit", e => {
   // Arama da Kiwix görüntüleyicisinde açılır; sonuçlardaki bağlantılar çalışır, üstte arama çubuğu olur.
   // Search also opens in the Kiwix viewer, so result links work and the search bar is there.
   location.href = book
-    ? `/home/oku.html#search?books.name=${encodeURIComponent(book)}&pattern=${encodeURIComponent(q)}`
-    : `/home/oku.html#search?pattern=${encodeURIComponent(q)}`;
+    ? `/home/reader.html#search?books.name=${encodeURIComponent(book)}&pattern=${encodeURIComponent(q)}`
+    : `/home/reader.html#search?pattern=${encodeURIComponent(q)}`;
 });
 
 fetch("/home/disk.json", {cache:"no-store"}).then(r => r.ok ? r.json() : null).then(d => {
