@@ -24,6 +24,7 @@
   .lang button[aria-pressed="true"]{background:#fff;color:#006699}
   .lang{display:flex}
   .bar select.theme{min-width:0}
+  .bar select#slang{min-width:0}
   .i{display:none;vertical-align:-3px}
   .br{display:none}
   /* Dar ekran: düğmeler simgeye iner (tam adı title'da), çubuk iki satıra sığar.
@@ -66,6 +67,7 @@
   <a id="lib" href="#library" data-title="library"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M3 4h4v16H3zm6 0h4v16H9zm6.2 1.3 3.9-1 3.9 15.4-3.9 1z"/></svg><span class="l" data-t="library"></span></a>
   <a id="book" href="#" data-title="book"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M5 3h14v2.5H5zm7 4.5 6.5 6.5h-4.3V21H9.8v-7H5.5z"/></svg><span class="l" data-t="book"></span></a>
   <select id="books" aria-label="Kaynak / Source"></select>
+  <select id="slang" data-title="slang" hidden></select>
   <span class="br" aria-hidden="true"></span>
   <form id="search"><input id="q" type="search" autocomplete="off"><button data-t="search"></button></form>
   <button id="random" type="button" data-title="random"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M6 2h12a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4zm0 2a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><circle cx="8" cy="8" r="1.7"/><circle cx="16" cy="8" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="8" cy="16" r="1.7"/><circle cx="16" cy="16" r="1.7"/></svg><span class="l" data-t="random"></span></button>
@@ -96,7 +98,39 @@ const sourceOf = h => h.startsWith("library") ? "library" : h.startsWith("search
 function applyLang(){
   HAS.apply("reader");
   if (sel.options[0]) sel.options[0].textContent = t("all");
-  $("q").placeholder = current ? t("ph") : t("phAll");
+  fillLangs();
+  const l = current ? "" : searchLang();
+  $("q").placeholder = current ? t("ph") : l ? t("phLang").replace("{lang}", tOpt("langNames." + l) || l) : t("phAll");
+}
+/* "Tüm kaynaklar" seçiliyken kitapların dilleri (sayılarıyla); tek dil varsa gizli.
+   With "All sources", the languages of the books (with counts); hidden when there is only one. */
+function fillLangs(){
+  const s = $("slang"), n = {};
+  for (const b of books) if (b.lang) n[b.lang] = (n[b.lang] || 0) + 1;
+  const langs = Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b));
+  s.hidden = !!current || langs.length < 2;
+  s.length = 0;
+  for (const l of langs) s.add(new Option(`${tOpt("langNames." + l) || l} (${n[l]})`, l));
+  s.value = searchLang();
+}
+const tOpt = k => { const v = HAS.t("reader." + k); return v === "reader." + k ? "" : v; };
+
+/* Kiwix, farklı dillerdeki kitaplarda birlikte arama yapmıyor ("Invalid request: Two or more books in different
+   languages"). "Tüm kaynaklar" seçiliyken kitaplar birden çok dildeyse arama sayfanın dilindeki kitaplarla
+   (books.filter.lang) yapılır; o dilde kitap yoksa en çok kitabı olan dille.
+   Kiwix does not search books in different languages together. With "All sources" and books in several languages,
+   the search uses the books in the page language (books.filter.lang); without any, the language with most books. */
+const ISO3 = { tr: "tur", en: "eng" };
+/* Arama dili seçimi tarayıcıda kalır (has-search-lang) / the search language choice is kept in the browser */
+let chosenLang = (() => { try { return localStorage.getItem("has-search-lang") || ""; } catch (e) { return ""; } })();
+function searchLang(){
+  const langs = books.map(b => b.lang).filter(Boolean);
+  if (new Set(langs).size < 2) return "";
+  if (chosenLang && langs.includes(chosenLang)) return chosenLang;
+  if (langs.includes(ISO3[HAS.lang])) return ISO3[HAS.lang];
+  const n = {};
+  for (const l of langs) n[l] = (n[l] || 0) + 1;
+  return Object.keys(n).sort((a, b) => n[b] - n[a])[0];
 }
 document.addEventListener("has-lang", applyLang);
 
@@ -129,7 +163,8 @@ async function loadBooks(){
     const l = e.querySelector('link[type="text/html"]');
     if (!l) continue;
     const name = l.getAttribute("href").split("/").filter(Boolean).pop();
-    books.push({ name, title: (e.querySelector("title") || {}).textContent || name });
+    const lang = ((e.querySelector("language") || {}).textContent || "").trim();
+    books.push({ name, title: (e.querySelector("title") || {}).textContent || name, lang });
   }
   books.sort((a, b) => a.title.localeCompare(b.title, HAS.lang));
   sel.add(new Option(t("all"), ""));
@@ -151,7 +186,11 @@ function setCurrent(name){
    ?has=1 skips the Docker nginx /kiwix/ → reader redirect (no loop inside the frame). */
 function hashToSrc(h){
   if (h === "library" || h.startsWith("library?")) return K + "/?has=1" + (h.length > 8 ? "#" + h.slice(8) : "");
-  if (h.startsWith("search?")) return K + "/search?" + h.slice(7);
+  if (h.startsWith("search?")) {
+    const p = new URLSearchParams(h.slice(7)), l = searchLang();
+    if (!p.get("books.name") && !p.get("books.filter.lang") && l) p.set("books.filter.lang", l);
+    return K + "/search?" + p.toString();
+  }
   return K + "/content/" + h;
 }
 function open(h){
@@ -225,6 +264,17 @@ $("theme").onchange = () => hasTheme($("theme").value);
 
 window.addEventListener("hashchange", () => open(decodeURI(location.hash.slice(1))));
 
+$("slang").onchange = () => {
+  chosenLang = $("slang").value;
+  try { localStorage.setItem("has-search-lang", chosenLang); } catch (e) {}
+  applyLang();
+  // Açık olan "tüm kaynaklar" araması yeni dilde yeniden / an open all-sources search runs again in the new language
+  const h = decodeURI(location.hash.slice(1));
+  if (h.startsWith("search?")) {
+    const p = new URLSearchParams(h.slice(7));
+    if (!p.get("books.name")) { p.set("books.filter.lang", chosenLang); location.hash = "search?" + p.toString(); }
+  }
+};
 sel.onchange = () => { location.hash = sel.value ? sel.value : ""; if (!sel.value) setCurrent(""); };
 $("book").onclick = e => { e.preventDefault(); if (current) { frame.dataset.h = ""; location.hash = current; open(current); } };
 $("random").onclick = () => {

@@ -69,6 +69,45 @@ test.describe('okuyucu / reader', () => {
     await expect(page).toHaveURL(new RegExp(`#${BOOKS[1].replace(/\./g, '\\.')}`));
   });
 
+  test('tüm kaynaklarda arama: farklı dillerde hata yok / searching all sources: no error with several languages', async ({
+    page,
+  }) => {
+    test.skip(BOOKS.length < 2, 'iki dilde kitap gerekir / needs books in two languages');
+    // Kiwix farklı dillerdeki kitaplarda birlikte aramayı reddeder (400 "Invalid request"); okuyucu dil filtresi ekler.
+    // Kiwix refuses to search books in different languages together (400 "Invalid request"); the reader adds a language filter.
+    const statuses = [];
+    page.on('response', (r) => {
+      if (r.url().includes('/kiwix/search')) statuses.push(r.status());
+    });
+    await page.goto('/home/oku.html#search?pattern=a');
+    await expect.poll(() => frameUrl(page)).toMatch(/\/kiwix\/search\?.*books\.filter\.lang=(tur|eng)/);
+    await expect(page.frameLocator('#frame').locator('body')).not.toContainText('Invalid request');
+    expect(statuses.length).toBeGreaterThan(0);
+    expect(statuses.filter((s) => s >= 400)).toEqual([]);
+    await expect(page.locator('#q')).toHaveAttribute('placeholder', /(Türkçe|İngilizce|Turkish|English)/);
+  });
+
+  test('arama dili seçimi: yalnız tüm kaynaklarda görünür, seçilen dilde arar / search language: only with all sources, searches in the chosen language', async ({
+    page,
+  }) => {
+    test.skip(BOOKS.length < 2, 'iki dilde kitap gerekir / needs books in two languages');
+    await page.goto(`/home/oku.html#${BOOKS[0]}`);
+    await expect.poll(() => frameUrl(page)).toContain(`/kiwix/content/${BOOKS[0]}`);
+    // Bir kaynak seçiliyken dil seçimi gizli / hidden while a source is selected
+    await expect(page.locator('#slang')).toBeHidden();
+    await page.selectOption('#books', '');
+    await expect(page.locator('#slang')).toBeVisible();
+    const langs = await page.locator('#slang option').evaluateAll((o) => o.map((x) => x.value));
+    expect(langs.length).toBeGreaterThan(1);
+    for (const l of langs) {
+      await page.selectOption('#slang', l);
+      await page.fill('#q', 'a');
+      await page.press('#q', 'Enter');
+      await expect.poll(() => frameUrl(page)).toContain(`books.filter.lang=${l}`);
+      await expect(page.frameLocator('#frame').locator('body')).not.toContainText('Invalid request');
+    }
+  });
+
   test('arama çerçevede, seçili kaynakta / search runs in the frame, in the selected source', async ({ page }) => {
     await page.goto(`/home/oku.html#${BOOKS[0]}`);
     await expect.poll(() => frameUrl(page)).toContain(`/kiwix/content/${BOOKS[0]}`);
