@@ -214,6 +214,14 @@ check "disk.json: disk sağlığı yazıldı / disk health written" has "$(curl 
 gz() { local h; h=$(curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip' "$BASE$1"); has "$h" '^content-encoding: gzip'; }
 check "gzip: ana sayfa / homepage" gz /home/
 check "gzip: has.js" gz /home/has.js
+# gzip_static: install-homepage.sh .gz kopyalarını yazar; açılmış hâli sayfanın kendisiyle aynı olmalı (eski kopya kalmamalı).
+# gzip_static: install-homepage.sh writes the .gz copies; unpacked they must equal the page itself (no stale copy).
+check "gzip_static: .gz kopyası / copy: index.html.gz" exists /library/www/html/home/index.html.gz
+gz_same() { local a b; a=$(curl -s "$BASE$1" | sha256sum); b=$(curl -s --compressed "$BASE$1" | sha256sum); [ "$a" = "$b" ]; }
+for p in /home/ /home/has.js /home/acil.html /home/oku.html; do
+  check "gzip_static: açılınca aynı / unpacks to the same page: $p" gz_same "$p"
+done
+check "gzip: Vary: Accept-Encoding" has "$(curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip' "$BASE/home/has.js")" '^vary: accept-encoding'
 check "services.json JSON türünde / served as JSON" has "$(curl -sI "$BASE/home/services.json")" '^content-type: application/json'
 ahdr=$(curl -sI "$BASE/admin/")
 check "panel: X-Frame-Options DENY" has "$ahdr" '^x-frame-options: deny'

@@ -11,7 +11,8 @@ LIB=/library/zims/library.xml
 mkdir -p /library/zims/content /library/www/html/home
 # Ana sayfa her açılışta imajdaki sürümle güncellenir (Pi'de install-homepage.sh'yi elle çalıştırmakla aynı).
 # The homepage is refreshed from the image on every start (same as running install-homepage.sh on the Pi).
-HAS_SIZES=0 /opt/has/scripts/install-homepage.sh >/dev/null  # boyutlar arka planda / sizes in the background
+# HAS_GZIP=1: sayfaların .gz kopyaları (nginx gzip_static) / .gz copies of the pages (nginx gzip_static)
+HAS_GZIP=1 HAS_SIZES=0 /opt/has/scripts/install-homepage.sh >/dev/null  # boyutlar arka planda / sizes in the background
 # Disk sağlığı (dolu, salt okunur, dosya sistemi hatası) ana sayfadaki uyarı için disk.json'a; Pi'deki
 # has-disk-health.timer gibi açılışta ve 6 saatte bir. / Disk health (full, read-only, filesystem errors) goes to
 # disk.json for the homepage warning; at start and every 6 hours, like has-disk-health.timer on the Pi.

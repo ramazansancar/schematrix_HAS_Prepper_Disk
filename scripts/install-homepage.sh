@@ -15,6 +15,14 @@ fi
 # www/home altındaki tüm sayfalar (ana sayfa, acil, okuyucu) ve ortak betik (has.js: tema, metinler)
 # every page under www/home (home, emergency, reader) and the shared script (has.js: theme, texts)
 cp "$SRC"/*.html "$SRC"/*.js "$DST/"
+# HAS_GZIP=1 (Docker): sayfaların önceden sıkıştırılmış kopyaları (.gz); nginx gzip_static her istekte yeniden
+# sıkıştırmak yerine bunları gönderir. Her kurulumda yeniden yazılır, eski kopya kalmaz. Pi'de (IIAB nginx) kapalı.
+# HAS_GZIP=1 (Docker): precompressed copies (.gz) of the pages; nginx gzip_static sends them instead of compressing
+# on every request. Rewritten on every install, so no stale copy is left. Off on the Pi (IIAB nginx).
+for f in "$SRC"/*.html "$SRC"/*.js; do
+  f="$DST/$(basename "$f")"
+  if [ "${HAS_GZIP:-0}" = 1 ]; then gzip -9 -c "$f" >"$f.gz" && touch -r "$f" "$f.gz"; else rm -f "$f.gz"; fi
+done
 # Ana sayfa yalnız kurulu servisleri (harita, Kolibri, yönetim) gösterir / the homepage only lists installed services
 "$(dirname "$0")/services.sh"
 # Boyutlar: hiç internet görmemiş kutuda da görünsün diye repodaki liste (config/sizes.json) başlangıç olarak
