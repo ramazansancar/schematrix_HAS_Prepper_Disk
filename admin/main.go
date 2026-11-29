@@ -7,7 +7,8 @@
 // Kullanım / usage:
 //
 //	has-admin                        sunucuyu başlat / start the server
-//	has-admin reset-password <ad> [--stdin]  şifreyi sıfırla: rastgele ya da girdiden / reset: random or from stdin
+//	has-admin reset-password <ad> [--stdin]  şifreyi sıfırla: rastgele ya da kendi şifren (terminalde sorar, yoksa girdiden)
+//	                                         reset: random, or your own (asked on a terminal, else read from stdin)
 //	has-admin setup-code             ilk kurulum kodunu göster / show the first-run setup code
 //
 // Ayarlar ortam değişkenleriyle / settings via environment variables:
@@ -21,10 +22,13 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
+	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"time"
@@ -68,21 +72,27 @@ func main() {
 	if len(args) > 0 {
 		switch args[0] {
 		case "reset-password":
-			// --stdin: yeni şifre standart girdiden okunur (ekrana yazılmaz); yoksa rastgele üretilir.
-			// --stdin: the new password is read from standard input (not printed); otherwise a random one is made.
+			// --stdin: kendi şifren; terminalde iki kez sorulur (yazılan görünmez), değilse standart girdiden bir satır
+			// okunur. Seçenek yoksa rastgele üretilip yazılır.
+			// --stdin: your own password; asked twice on a terminal (typing is hidden), otherwise one line is read
+			// from standard input. Without it a random one is made and printed.
 			if len(args) < 2 || len(args) > 3 || (len(args) == 3 && args[2] != "--stdin") {
 				log.Fatal("kullanım / usage: has-admin reset-password <kullanıcı / user> [--stdin]")
 			}
 			pw, show := randomPassword(), true
 			if len(args) == 3 {
-				line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
-				pw, show = strings.TrimRight(line, "\r\n"), false
+				p, err := readNewPassword()
+				if err != nil {
+					log.Fatalf("HATA / ERROR: %v", err)
+				}
+				pw, show = p, false
 			}
 			if err := st.setPassword(args[1], pw); err != nil {
 				log.Fatalf("HATA / ERROR: %v", err)
 			}
 			if show {
 				fmt.Printf("Yeni şifre / new password (%s): %s\n", args[1], pw)
+				fmt.Printf("Kendi şifreni belirlemek için / to choose your own: has-admin reset-password %s --stdin\n", args[1])
 			} else {
 				fmt.Printf("Şifre değişti / password changed (%s)\n", args[1])
 			}
@@ -123,4 +133,53 @@ func main() {
 	}
 	log.Printf("has-admin %s üzerinde / listening on %s (önek / prefix %s)", cfg.addr, cfg.addr, cfg.prefix)
 	log.Fatal(srv.ListenAndServe())
+}
+
+var errMismatch = errors.New("şifreler aynı değil / the passwords do not match")
+
+// readNewPassword terminalde yeni şifreyi iki kez sorar, yazılanı stty ile gizler (Ctrl+C'de de geri açar);
+// terminal değilse (borudan) bir satır okur.
+// readNewPassword asks for the new password twice on a terminal, hiding the typing with stty (restored on Ctrl+C
+// too); when stdin is not a terminal (a pipe) it reads one line.
+func readNewPassword() (string, error) {
+	in := bufio.NewReader(os.Stdin)
+	read := func() string {
+		line, _ := in.ReadString('\n')
+		return strings.TrimRight(line, "\r\n")
+	}
+	if fi, err := os.Stdin.Stat(); err != nil || fi.Mode()&os.ModeCharDevice == 0 {
+		return read(), nil
+	}
+	stty := func(arg string) error {
+		c := exec.Command("stty", arg)
+		c.Stdin = os.Stdin
+		return c.Run()
+	}
+	if stty("-echo") == nil {
+		sig := make(chan os.Signal, 1)
+		signal.Notify(sig, os.Interrupt)
+		go func() {
+			<-sig
+			stty("echo")
+			fmt.Fprintln(os.Stderr)
+			os.Exit(130)
+		}()
+		defer func() {
+			signal.Stop(sig)
+			stty("echo")
+		}()
+	} else {
+		fmt.Fprintln(os.Stderr, "Uyarı: yazılan şifre ekranda görünecek / warning: the password will be visible")
+	}
+	ask := func(prompt string) string {
+		fmt.Fprint(os.Stderr, prompt)
+		s := read()
+		fmt.Fprintln(os.Stderr)
+		return s
+	}
+	pw := ask("Yeni şifre / new password: ")
+	if ask("Tekrar / again: ") != pw {
+		return "", errMismatch
+	}
+	return pw, nil
 }
