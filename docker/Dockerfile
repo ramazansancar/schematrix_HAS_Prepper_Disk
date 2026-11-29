@@ -36,8 +36,11 @@ RUN set -eu; \
 FROM --platform=$BUILDPLATFORM golang:1.27.3-alpine3.24 AS admin
 ARG TARGETARCH
 ARG TARGETVARIANT
-WORKDIR /src
+WORKDIR /src/admin
 COPY admin/ ./
+# Panelin metinleri ortak dosyada; testler hata kodlarının iki dilde olduğuna bakar.
+# The panel's texts are in the shared file; the tests check every error code exists in both languages.
+COPY www/home/has.js /src/www/home/has.js
 # Derlemeden önce testler / tests before the build
 RUN go vet ./... && go test ./...
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} GOARM=${TARGETVARIANT#v} \

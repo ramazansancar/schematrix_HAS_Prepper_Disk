@@ -1,25 +1,10 @@
 <!doctype html>
-<html lang="tr">
+<html lang="tr" data-fixed-lang>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HAS_PrepperDisk :: Acil Durum</title>
-<script>
-/* Tema: sistem (varsayılan), koyu, açık; seçim tarayıcıda saklanır, tüm HAS sayfalarında ortak (has-theme).
-   Theme: system (default), dark, light; the choice is kept in the browser, shared by all HAS pages (has-theme). */
-(function(){
-  var r = document.documentElement, mq = matchMedia("(prefers-color-scheme: dark)");
-  function choice(){ try { return localStorage.getItem("has-theme") || "system"; } catch(e) { return "system"; } }
-  function apply(){
-    var c = choice(), d = c === "dark" || (c === "system" && mq.matches);
-    r.dataset.theme = d ? "dark" : "light"; r.dataset.themeChoice = c; r.style.colorScheme = d ? "dark" : "light";
-    document.dispatchEvent(new Event("has-theme"));
-  }
-  window.hasTheme = function(c){ try { localStorage.setItem("has-theme", c); } catch(e) {} apply(); };
-  mq.addEventListener ? mq.addEventListener("change", apply) : mq.addListener(apply);
-  apply();
-})();
-</script>
+<script src="/home/has.js"></script>
 <style>
   body{margin:0;background:#E5E5E5;color:#000;font-family:Verdana,Tahoma,Arial,sans-serif;font-size:12px}
   a{color:#006699;text-decoration:none}

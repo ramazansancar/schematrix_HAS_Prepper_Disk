@@ -4,22 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HAS_PrepperDisk · Yönetim / Admin</title>
-<script>
-/* Tema: sistem (varsayılan), koyu, açık; seçim tarayıcıda saklanır, tüm HAS sayfalarında ortak (has-theme).
-   Theme: system (default), dark, light; the choice is kept in the browser, shared by all HAS pages (has-theme). */
-(function(){
-  var r = document.documentElement, mq = matchMedia("(prefers-color-scheme: dark)");
-  function choice(){ try { return localStorage.getItem("has-theme") || "system"; } catch(e) { return "system"; } }
-  function apply(){
-    var c = choice(), d = c === "dark" || (c === "system" && mq.matches);
-    r.dataset.theme = d ? "dark" : "light"; r.dataset.themeChoice = c; r.style.colorScheme = d ? "dark" : "light";
-    document.dispatchEvent(new Event("has-theme"));
-  }
-  window.hasTheme = function(c){ try { localStorage.setItem("has-theme", c); } catch(e) {} apply(); };
-  mq.addEventListener ? mq.addEventListener("change", apply) : mq.addListener(apply);
-  apply();
-})();
-</script>
+<script src="/home/has.js"></script>
 <style>
   body{margin:0;background:#E5E5E5;font:13px Verdana,Arial,sans-serif;color:#000}
   .wrap{max-width:900px;margin:10px auto;background:#fff;border:1px solid #A9B8C2;padding:10px 14px}
@@ -103,7 +88,7 @@
 
   <form id="setup" class="box" hidden>
     <h2 data-t="setup"></h2>
-    <p class="small" data-t="setupHelp"></p>
+    <p class="small" data-t="setupHelp" data-html></p>
     <label><span data-t="code"></span><input name="code" autocomplete="off" required></label>
     <label><span data-t="user"></span><input name="user" autocomplete="username" required></label>
     <label><span data-t="newPassword"></span><input name="password" type="password" autocomplete="new-password" minlength="10" required></label>
@@ -116,7 +101,7 @@
     <label><span data-t="user"></span><input name="user" autocomplete="username" required></label>
     <label><span data-t="password"></span><input name="password" type="password" autocomplete="current-password" required></label>
     <button data-t="login"></button>
-    <p class="small" data-t="forgot"></p>
+    <p class="small" data-t="forgot" data-html></p>
   </form>
 
   <div id="panel" hidden>
@@ -131,7 +116,7 @@
       <button id="dl" data-t="download"></button>
       <button id="verifySel" data-t="verifySel"></button>
       <button id="verify" data-t="verify"></button>
-      <span class="small" data-t="contentHelp"></span>
+      <span class="small" data-t="contentHelp" data-html></span>
     </div>
     <!-- Dile göre gruplu tablolar (Türkçe, İngilizce, ...) / tables grouped by language -->
     <div id="content"></div>
@@ -158,76 +143,19 @@
 <script>
 /* Metinler: yeni dil eklemek için T'ye bir anahtar daha ekleyin. Sunucu hataları error_code (sabit İngilizce kod) + message (İngilizce açıklama) ile gelir; metin errors'tan.
    Texts: add another key to T for a new language. Server errors carry error_code (fixed English code) + message (English text); the shown text comes from errors. */
-const T = {
-  tr: {
-    tSystem:"Tema: Sistem", tDark:"Tema: Koyu", tLight:"Tema: Açık", title:"Yönetim", home:"Ana sayfa", logout:"çıkış", setup:"İlk kurulum",
-    setupHelp:"Yönetici hesabını oluşturun. Kurulum kodu kutunun kayıtlarında yazar: Docker'da <code>docker compose logs has</code>, kutuda <code>sudo has-admin setup-code</code>.",
-    code:"Kurulum kodu", user:"Kullanıcı adı", password:"Şifre", newPassword:"Şifre (en az 10 karakter)", repeat:"Şifre (tekrar)",
-    create:"Hesabı oluştur", login:"Giriş",
-    forgot:"Şifreyi unuttuysanız: Docker'da <code>docker compose exec has has-admin reset-password &lt;ad&gt;</code>, kutuda <code>sudo has-admin reset-password &lt;ad&gt;</code>.",
-    status:"Durum", content:"İçerik", download:"Seçilenleri indir", verify:"Hepsini doğrula", verifySel:"Seçilenleri doğrula",
-    chooseVerify:"Doğrulamak için cihazda olan içerik seçin.", onDeviceCount:"cihazda", selectGroup:"Bu gruptakilerin hepsini seç",
-    langs:{tr:"Türkçe", en:"İngilizce", mul:"Çok dilli"}, otherLang:"Diğer",
-    contentHelp:"Liste: <code>config/content.conf</code>. İndirme yarıda kalırsa tekrar başlatın, kaldığı yerden sürer.",
-    item:"İçerik", note:"Not", onDevice:"Cihazda", job:"İş", stop:"Durdur", noJob:"Henüz iş çalışmadı.",
-    disk:"Disk", used:"dolu", free:"boş", total:"toplam", files:"dosya", services:"Servisler", service:"Servis", state:"Durum", installed:"Kurulu", notInstalled:"Kurulu değil", checked:"Son kontrol",
-    yes:"var", no:"yok", del:"Sil", cancel:"Vazgeç", delTitle:"Silme onayı", delQuestion:"Silinecek dosya:",
-    delHelp:"Bu işlem geri alınamaz. Onaylamak için şifrenizi girin.", running:"çalışıyor", done:"bitti", error:"hata",
-    mismatch:"Şifreler aynı değil.", choose:"İndirilecek içeriği seçin.",
-    jobs:{download:"İndirme", verify:"Doğrulama", library:"Kütüphane yenileme"},
-    errors:{json_required:"İstek JSON olmalı.", cross_origin:"Farklı bir siteden gelen istek reddedildi.",
-      login_required:"Giriş yapın.", setup_done:"Kurulum zaten yapılmış.", bad_request:"Geçersiz istek.",
-      wrong_setup_code:"Kurulum kodu yanlış.", wrong_login:"Kullanıcı adı ya da şifre yanlış.", wrong_password:"Şifre yanlış.",
-      too_many_attempts:"Çok fazla deneme. {wait} sn sonra tekrar deneyin.", content_unreadable:"İçerik listesi okunamadı.",
-      choose_content:"İndirilecek içeriği seçin.", not_in_list:"Bu içerik listede yok.", invalid_file:"Geçersiz dosya adı.",
-      file_not_found:"Dosya bulunamadı.", busy:"Başka bir iş çalışıyor; bitmesini bekleyin.",
-      invalid_name:"Kullanıcı adı 2-32 karakter olmalı: harf, rakam, . _ -", short_password:"Şifre en az 10 karakter olmalı.",
-      server_error:"Sunucu hatası."}
-  },
-  en: {
-    tSystem:"Theme: System", tDark:"Theme: Dark", tLight:"Theme: Light", title:"Admin", home:"Homepage", logout:"log out", setup:"First-run setup",
-    setupHelp:"Create the admin account. The setup code is in the box's logs: <code>docker compose logs has</code> with Docker, <code>sudo has-admin setup-code</code> on the box.",
-    code:"Setup code", user:"User name", password:"Password", newPassword:"Password (at least 10 characters)", repeat:"Password (again)",
-    create:"Create account", login:"Log in",
-    forgot:"Forgot the password: <code>docker compose exec has has-admin reset-password &lt;name&gt;</code> with Docker, <code>sudo has-admin reset-password &lt;name&gt;</code> on the box.",
-    status:"Status", content:"Content", download:"Download selected", verify:"Verify all", verifySel:"Verify selected",
-    chooseVerify:"Choose content that is on the device to verify.", onDeviceCount:"on device", selectGroup:"Select everything in this group",
-    langs:{tr:"Turkish", en:"English", mul:"Multilingual"}, otherLang:"Other",
-    contentHelp:"List: <code>config/content.conf</code>. If a download stops, start it again; it resumes.",
-    item:"Item", note:"Note", onDevice:"On device", job:"Job", stop:"Stop", noJob:"No job has run yet.",
-    disk:"Disk", used:"used", free:"free", total:"total", files:"files", services:"Services", service:"Service", state:"State", installed:"Installed", notInstalled:"Not installed", checked:"Last check",
-    yes:"yes", no:"no", del:"Delete", cancel:"Cancel", delTitle:"Confirm delete", delQuestion:"File to delete:",
-    delHelp:"This cannot be undone. Enter your password to confirm.", running:"running", done:"done", error:"error",
-    mismatch:"Passwords do not match.", choose:"Choose content to download.",
-    jobs:{download:"Download", verify:"Verification", library:"Library rebuild"},
-    errors:{json_required:"The request must be JSON.", cross_origin:"A request from another site was refused.",
-      login_required:"Please log in.", setup_done:"Setup is already done.", bad_request:"Bad request.",
-      wrong_setup_code:"Wrong setup code.", wrong_login:"Wrong user name or password.", wrong_password:"Wrong password.",
-      too_many_attempts:"Too many attempts. Try again in {wait} s.", content_unreadable:"Could not read the content list.",
-      choose_content:"Choose content to download.", not_in_list:"This item is not in the list.", invalid_file:"Invalid file name.",
-      file_not_found:"File not found.", busy:"Another job is running; wait for it to finish.",
-      invalid_name:"User name must be 2-32 characters: letters, digits, . _ -", short_password:"Password must be at least 10 characters.",
-      server_error:"Server error."}
-  }
-};
-const LOCALE = {tr:"tr-TR", en:"en-GB"};
-let lang = (() => { try { return localStorage.getItem("has-lang"); } catch(e) { return null; } })()
-  || ((navigator.language || "tr").toLowerCase().startsWith("tr") ? "tr" : "en");
-const t = k => (T[lang] && T[lang][k]) || T.tr[k] || k;
+/* Metinler www/home/has.js'de (bölüm "admin"); nginx /home/has.js'i sunar.
+   Texts are in www/home/has.js (section "admin"); nginx serves /home/has.js. */
+const t = k => HAS.t("admin." + k);
+/* Alt anahtar yoksa null / null when the sub key does not exist */
+const tOpt = k => { const v = HAS.t("admin." + k); return v === "admin." + k ? null : v; };
 /* Hata kodu → seçili dildeki metin / error code → text in the selected language */
-const errText = (code, extra) => ((T[lang].errors || {})[code] || (extra && extra.message) || code).replace("{wait}", (extra && extra.wait) || "");
+const errText = (code, extra) => (tOpt("errors." + code) || (extra && extra.message) || code).replace("{wait}", (extra && extra.wait) || "");
 
 function applyLang(){
-  document.documentElement.lang = lang;
-  for (const el of document.querySelectorAll("[data-t]")) el.innerHTML = t(el.dataset.t);
-  for (const b of document.querySelectorAll("[data-lang]")) b.setAttribute("aria-pressed", String(b.dataset.lang === lang));
+  HAS.apply("admin");
   if (!$("log").dataset.used) $("log").textContent = t("noJob");
 }
-for (const b of document.querySelectorAll("[data-lang]")) b.onclick = () => {
-  lang = b.dataset.lang;
-  try { localStorage.setItem("has-lang", lang); } catch(e) {}
-  applyLang(); start();
-};
+document.addEventListener("has-lang", () => { applyLang(); start(); });
 
 const P = location.pathname.replace(/\/+$/, "");
 const $ = id => document.getElementById(id);
@@ -246,7 +174,7 @@ function groups(items){
   const rank = k => { const i = LANG_ORDER.indexOf(k); return i >= 0 ? i : (k ? 10 : 99); };
   return [...m.entries()].sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0]));
 }
-const langName = k => ((T[lang].langs || {})[k]) || (k ? k.toUpperCase() : t("otherLang"));
+const langName = k => (k && tOpt("langs." + k)) || (k ? k.toUpperCase() : t("otherLang"));
 /* Uzun ZIM adları _ ve . sonrasında satır kırar / long ZIM names wrap after _ and . */
 const brk = s => esc(s).replace(/([_.])/g, "$1<wbr>");
 const selected = () => [...document.querySelectorAll("#content input[data-prefix]:checked")];
@@ -291,14 +219,14 @@ async function refresh(){
     const sv = d.services && d.services.services || {};
     const svcRows = Object.entries(sv).map(([k, v]) => {
       const o = typeof v === "object" ? v : {installed: !!v};
-      const label = (o.label && (o.label[lang] || o.label.tr)) || k;
+      const label = (o.label && (o.label[HAS.lang] || o.label.tr)) || k;
       const name = o.installed && o.url ? `<a href="${esc(o.url)}">${esc(label)}</a>` : esc(label);
       return `<tr><td>${name}<div class="small">${esc(k)}</div></td><td class="${o.installed ? "ok" : "small"}">${o.installed ? t("installed") : t("notInstalled")}</td></tr>`;
     }).join("") || `<tr><td colspan="2" class="small">—</td></tr>`;
     $("stat").innerHTML = `
       <tr><th>${t("disk")}</th><td>${gb(total - free)} ${t("used")}, <b>${gb(free)}</b> ${t("free")} (${t("total")} ${gb(total)})</td></tr>
       <tr><th>ZIM</th><td>${d.zims.length} ${t("files")}, ${mb(d.zims.reduce((a,z) => a + z.size, 0))}</td></tr>
-      <tr><th>${t("checked")}</th><td class="small">${esc(new Date(d.checked).toLocaleString(LOCALE[lang]))}</td></tr>`;
+      <tr><th>${t("checked")}</th><td class="small">${esc(new Date(d.checked).toLocaleString(HAS.locale))}</td></tr>`;
     $("svc").innerHTML = svcRows;
     // Dile göre gruplu tablolar; seçimler yenilemede korunur, gruplar arası birlikte seçilebilir.
     // Tables grouped by language; selections survive a refresh and can span groups.
@@ -330,7 +258,7 @@ async function job(){
   try {
     const j = await api("job");
     const state = j.running ? t("running") : (j.exitCode === 0 ? t("done") : `${t("error")} (${j.exitCode})`);
-    $("jobname").textContent = j.name ? `${(T[lang].jobs || {})[j.name] || j.name}: ${state}` : "—";
+    $("jobname").textContent = j.name ? `${tOpt("jobs." + j.name) || j.name}: ${state}` : "—";
     $("stop").hidden = !j.running;
     if (j.lines && j.lines.length) { const l = $("log"); l.dataset.used = "1"; l.textContent = j.lines.join("\n"); l.scrollTop = l.scrollHeight; }
     clearTimeout(timer);

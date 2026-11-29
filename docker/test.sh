@@ -181,7 +181,7 @@ check "kütüphane dosyası var / library.xml exists" exists /library/zims/libra
 
 # ---------------------------------------------------------------- ana sayfa ve Kiwix / homepage and Kiwix
 section "web"
-for p in /home/ /home/acil.html /home/oku.html /home/services.json /home/disk.json "/kiwix/?has=1" "/kiwix/catalog/v2/entries?count=-1" /admin/; do
+for p in /home/ /home/acil.html /home/oku.html /home/has.js /home/services.json /home/disk.json "/kiwix/?has=1" "/kiwix/catalog/v2/entries?count=-1" /admin/; do
   c=$(code "$BASE$p")
   if [ "$c" = 200 ]; then ok "GET $p"; else bad "GET $p → $c"; fi
 done
@@ -223,8 +223,11 @@ for p in /home/ /home/acil.html /home/oku.html /admin/; do
   html=$(curl -s "$BASE$p")
   ext=$(grep -oiE "(src|<link[^>]*href)=[\"']https?://[^\"']*|url\\([\"']?https?://[^)]*|@import" <<<"$html" | head -3)
   if [ -z "$ext" ]; then ok "çevrimdışı, dış kaynak yok / offline, no outside resources: $p"; else bad "dış kaynak / outside resource in $p: $ext"; fi
-  if [[ $html == *has-theme* ]]; then ok "tema seçimi / theme choice: $p"; else bad "tema seçimi yok / no theme choice: $p"; fi
+  # Tema ve metinler ortak betikte / theme and texts come from the shared script
+  if [[ $html == *'src="/home/has.js"'* && $html == *'class="theme"'* ]]; then ok "tema seçimi / theme choice: $p"; else bad "tema seçimi yok / no theme choice: $p"; fi
 done
+hasjs=$(curl -s "$BASE/home/has.js")
+check "has.js: tema ve dil / theme and language" has "$hasjs" 'has-theme.*|has-lang'
 oku=$(curl -s "$BASE/home/oku.html")
 for id in lib book books q random theme frame; do
   if [[ $oku == *"id=\"$id\""* ]]; then ok "okuyucu çubuğu / reader bar: #$id"; else bad "okuyucuda #$id yok / reader lacks #$id"; fi
@@ -234,7 +237,7 @@ check "ana sayfa servis listesini okur / homepage reads services.json" has "$(cu
 check "acil sayfasında 112 / emergency page lists 112" has "$(curl -s "$BASE/home/acil.html")" '112'
 # Panelin her hata kodu için Türkçe ve İngilizce metni olmalı (API error_code döner, sayfa çevirir).
 # The panel needs Turkish and English text for every error code (the API returns error_code, the page translates).
-page=$(curl -s "$BASE/admin/")
+page=$(curl -s "$BASE/home/has.js") # metinler ortak dosyada / texts live in the shared file
 missing=""
 for c in $(sed -n '/errorMessages = map/,/^}/p' "$REPO/admin/handlers.go" | grep -o '"[a-z_]*":' | tr -d '":'); do
   n=$(grep -o "$c" <<<"$page" | wc -l)

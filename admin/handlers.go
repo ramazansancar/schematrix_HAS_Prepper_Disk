@@ -77,9 +77,9 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 }
 
 // Hata yanıtı: {"error_code": "...", "message": "..."}. Sayfa error_code'a göre seçili dilde metin gösterir
-// (web/index.html, T.*.errors); message İngilizce açıklamadır (curl, kayıt, yeni istemciler için).
+// (www/home/has.js, admin.errors); message İngilizce açıklamadır (curl, kayıt, yeni istemciler için).
 // Error response: {"error_code": "...", "message": "..."}. The page localizes by error_code
-// (web/index.html, T.*.errors); message is a plain English explanation (for curl, logs, other clients).
+// (www/home/has.js, admin.errors); message is a plain English explanation (for curl, logs, other clients).
 var errorMessages = map[string]string{
 	"json_required":      "The request body must be JSON.",
 	"cross_origin":       "Requests from another origin are not allowed.",

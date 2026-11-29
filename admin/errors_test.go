@@ -10,7 +10,11 @@ import (
 // Every error code used in the code needs an English message and an entry in both page languages.
 func TestErrorCodesComplete(t *testing.T) {
 	src, _ := os.ReadFile("handlers.go")
-	page, _ := os.ReadFile("web/index.html")
+	// Sayfa metinleri ortak dosyada / page texts are in the shared file (www/home/has.js, section admin)
+	page, err := os.ReadFile("../www/home/has.js")
+	if err != nil {
+		t.Fatal(err)
+	}
 	used := map[string]bool{}
 	for _, m := range regexp.MustCompile(`fail\(w, [^,]+, "([a-z_]+)"\)`).FindAllStringSubmatch(string(src), -1) {
 		used[m[1]] = true

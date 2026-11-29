@@ -4,22 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HAS_PrepperDisk :: Ana Sayfa</title>
-<script>
-/* Tema: sistem (varsayılan), koyu, açık; seçim tarayıcıda saklanır, tüm HAS sayfalarında ortak (has-theme).
-   Theme: system (default), dark, light; the choice is kept in the browser, shared by all HAS pages (has-theme). */
-(function(){
-  var r = document.documentElement, mq = matchMedia("(prefers-color-scheme: dark)");
-  function choice(){ try { return localStorage.getItem("has-theme") || "system"; } catch(e) { return "system"; } }
-  function apply(){
-    var c = choice(), d = c === "dark" || (c === "system" && mq.matches);
-    r.dataset.theme = d ? "dark" : "light"; r.dataset.themeChoice = c; r.style.colorScheme = d ? "dark" : "light";
-    document.dispatchEvent(new Event("has-theme"));
-  }
-  window.hasTheme = function(c){ try { localStorage.setItem("has-theme", c); } catch(e) {} apply(); };
-  mq.addEventListener ? mq.addEventListener("change", apply) : mq.addListener(apply);
-  apply();
-})();
-</script>
+<script src="/home/has.js"></script>
 <style>
   body{margin:0;background:#E5E5E5;color:#000;font-family:Verdana,Tahoma,Arial,sans-serif;font-size:11px}
   a{color:#006699;text-decoration:none}
@@ -248,58 +233,16 @@ const CATS = [
   ]},
 ];
 
-/* Sayfa metinleri: Türkçe ve İngilizce; dil seçimi tüm HAS sayfalarında ortak (has-lang).
-   Page texts in Turkish and English; the language choice is shared by all HAS pages (has-lang). */
-const T = {
-  tr: {
-    title:"HAS_PrepperDisk :: Ana Sayfa", slogan:"Çevrimdışı bilgi arşivi — internet olmasa da açık",
-    emergency:"Acil Durum", library:"Kütüphane", maps:"Haritalar", admin:"Yönetim",
-    tSystem:"Tema: Sistem", tDark:"Tema: Koyu", tLight:"Tema: Açık",
-    search:"Ara:", ph:"ilk yardım, su arıtma...", go:"Git", all:"Tüm kütüphane",
-    crumb:"HAS_PrepperDisk Ana Sayfa", diskWarn:"Disk ve güç uyarısı",
-    section:"Bölüm", lang:"Dil", size:"Boyut", status:"Durum", ready:"Hazır", notYet:"Henüz yüklenmedi",
-    installed:"Kurulu", openLib:"Kütüphaneden açın", edition:(m, y) => `${m}/${y} sürümü`, others:"Diğer Kaynaklar",
-    sysInfo:"Sistem bilgisi", serverTime:"Sunucu saati",
-    stats:(t, r) => `Toplam <b>${t}</b> kaynak var, bunlardan <b>${r}</b> tanesi kullanıma hazır.<br>Bu sayfa internet bağlantısı olmadan çalışır.`,
-    runsOn:"Raspberry Pi 5 üzerinde çalışır", contents:"İçerikler: Wikipedia, OpenStreetMap, Kolibri — ilgili lisanslar altında"
-  },
-  en: {
-    title:"HAS_PrepperDisk :: Home", slogan:"Offline knowledge archive — open even without the internet",
-    emergency:"Emergency", library:"Library", maps:"Maps", admin:"Admin",
-    tSystem:"Theme: System", tDark:"Theme: Dark", tLight:"Theme: Light",
-    search:"Search:", ph:"first aid, water treatment...", go:"Go", all:"Whole library",
-    crumb:"HAS_PrepperDisk Home", diskWarn:"Disk and power warning",
-    section:"Section", lang:"Language", size:"Size", status:"Status", ready:"Ready", notYet:"Not installed yet",
-    installed:"Installed", openLib:"Open from the library", edition:(m, y) => `${m}/${y} edition`, others:"Other Sources",
-    sysInfo:"System information", serverTime:"Server time",
-    stats:(t, r) => `There are <b>${t}</b> sources, <b>${r}</b> of them ready to use.<br>This page works without an internet connection.`,
-    runsOn:"Runs on a Raspberry Pi 5", contents:"Contents: Wikipedia, OpenStreetMap, Kolibri — under their own licences"
-  }
-};
-const LOCALE = {tr:"tr-TR", en:"en-GB"};
-let lang = (() => { try { return localStorage.getItem("has-lang"); } catch(e) { return null; } })()
-  || ((navigator.language || "tr").toLowerCase().startsWith("tr") ? "tr" : "en");
-if (!T[lang]) lang = "tr";
-const t = k => (T[lang] && T[lang][k] !== undefined ? T[lang][k] : T.tr[k]);
+/* Metinler www/home/has.js'de (bölüm "home"); dil seçimi tüm HAS sayfalarında ortak.
+   Texts are in www/home/has.js (section "home"); the language choice is shared by all HAS pages. */
+const t = k => HAS.t("home." + k);
 /* Dile göre alan: {tr, en} ya da düz metin / a field per language: {tr, en} or plain text */
-const L = v => v && typeof v === "object" ? (v[lang] || v.tr) : v;
-const sizeText = s => lang === "en" ? s.replace(",", ".") : s;
+const L = v => v && typeof v === "object" ? (v[HAS.lang] || v.tr) : v;
+const sizeText = s => HAS.lang === "en" ? s.replace(",", ".") : s;
 
-function applyLang(){
-  document.documentElement.lang = lang;
-  document.title = t("title");
-  for (const el of document.querySelectorAll("[data-t]")) el.textContent = t(el.dataset.t);
-  for (const el of document.querySelectorAll("[data-tp]")) el.placeholder = t(el.dataset.tp);
-  for (const el of document.querySelectorAll("[data-tv]")) el.value = t(el.dataset.tv);
-  for (const b of document.querySelectorAll("[data-lang]")) b.setAttribute("aria-pressed", String(b.dataset.lang === lang));
-}
+function applyLang(){ HAS.apply("home"); document.title = t("title"); }
 let loaded = null;
-for (const b of document.querySelectorAll("[data-lang]")) b.onclick = () => {
-  lang = b.dataset.lang;
-  try { localStorage.setItem("has-lang", lang); } catch(e) {}
-  applyLang(); showTime();
-  if (loaded) render(loaded[0], loaded[1]);
-};
+document.addEventListener("has-lang", () => { applyLang(); showTime(); if (loaded) render(loaded[0], loaded[1]); });
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
@@ -417,7 +360,7 @@ function render(books, services){
 let serverDate = null;
 function showTime(){
   if (!serverDate) return;
-  const loc = LOCALE[lang];
+  const loc = HAS.locale;
   document.getElementById("now").textContent = `${t("serverTime")}: ${serverDate.toLocaleDateString(loc)} ${serverDate.toLocaleTimeString(loc, {hour:"2-digit", minute:"2-digit"})}`;
 }
 fetch(location.href, {method:"HEAD", cache:"no-store"}).then(r => {
