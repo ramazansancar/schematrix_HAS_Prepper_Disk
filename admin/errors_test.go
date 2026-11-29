@@ -26,7 +26,7 @@ func TestErrorCodesComplete(t *testing.T) {
 		if errorMessages[c] == "" {
 			t.Errorf("message yok / missing message: %s", c)
 		}
-		if n := len(regexp.MustCompile(`\b`+c+`:"`).FindAll(page, -1)); n < 2 {
+		if n := len(regexp.MustCompile(`\b`+c+`:\s*"`).FindAll(page, -1)); n < 2 {
 			t.Errorf("sayfada iki dilde yok / not in both page languages: %s (%d)", c, n)
 		}
 	}
