@@ -35,6 +35,14 @@ Ana sayfa: `http://<cihaz-ip>:8080/home/`. İndirme bitince Kiwix yeni içeriği
 - **Oturumlar** kutuda saklanır (`/library/has-admin/sessions.json`, yalnız root okur, içinde çerez değil özeti var): konteyner ya da kutu yeniden başlayınca oturum kapanmaz (12 saat geçerli).
 - Giriş POST gövdesiyle yapılır, oturum çerezi `HttpOnly` + `SameSite=Strict`; 5 hatalı denemeden sonra bekleme süresi uzar. Panel betikleri çağırır, kendisi indirme yapmaz.
 
+### Telefondan açılmıyorsa
+
+Linux'ta (Pi, NAS, sunucu) ek ayar gerekmez: Docker portu güvenlik duvarına kendisi ekler. Windows ve macOS'ta Docker Desktop çalışır; işletim sisteminin güvenlik duvarı ilk seferde Docker Desktop için izin sorar. Bu izin uygulama başınadır, port başına değil; bir kez verilir.
+
+- **Windows:** soru çıkmadıysa ya da reddedildiyse: Windows Güvenliği → Güvenlik duvarı ve ağ koruması → Bir uygulamaya güvenlik duvarından izin ver → **Docker Desktop Backend** için **Özel** kutusunu işaretleyin. Ev ağının Ayarlar → Ağ ve İnternet'te "Özel ağ" olarak görünmesi gerekir.
+- **macOS:** Sistem Ayarları → Ağ → Güvenlik Duvarı → Seçenekler → Docker için "Gelen bağlantılara izin ver".
+- Bilgisayarın kendisinde `http://localhost:8080/home/` açılıyor ama telefonda açılmıyorsa sebep budur. Kablosuz genişletici ya da misafir ağında "istemci yalıtımı" açıksa cihazlar birbirini göremez.
+
 ### Güvenlik
 
 - Taban imaj Alpine 3.24.4 (sürüme sabit); Kiwix resmî statik ikili dosyaları sürüm + SHA-256 ile doğrulanıyor.
@@ -89,6 +97,14 @@ Homepage: `http://<device-ip>:8080/home/`. Kiwix picks up new content without a 
 - **Password reset:** `docker compose exec has has-admin reset-password <name>` prints a new random password; to set your own: `echo 'new-password' | docker compose exec -T has has-admin reset-password <name> --stdin`. Changing a password ends that user's open sessions.
 - **Sessions** are stored on the box (`/library/has-admin/sessions.json`, root-only, holds a hash, not the cookie), so they survive a restart of the container or box (valid for 12 hours).
 - Login uses a POST body, the session cookie is `HttpOnly` + `SameSite=Strict`, and the wait grows after 5 failed attempts. The panel runs the scripts; it does not download anything itself.
+
+### Not reachable from a phone
+
+On Linux (Pi, NAS, server) nothing else is needed: Docker adds the port to the firewall itself. On Windows and macOS Docker Desktop runs it; the OS firewall asks once to allow Docker Desktop. The permission is per app, not per port, and is given once.
+
+- **Windows:** if no prompt appeared or it was denied: Windows Security → Firewall & network protection → Allow an app through firewall → tick **Private** for **Docker Desktop Backend**. The home network should show as "Private" under Settings → Network & internet.
+- **macOS:** System Settings → Network → Firewall → Options → "Allow incoming connections" for Docker.
+- If `http://localhost:8080/home/` opens on the computer but not on a phone, this is the reason. With "client isolation" on a Wi-Fi extender or guest network, devices cannot see each other.
 
 ### Security
 
