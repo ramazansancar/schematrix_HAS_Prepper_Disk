@@ -50,6 +50,18 @@
   html[data-theme="dark"] .newver{color:#ffc078}
   /* Koyu tema (data-theme="dark", başta seçilir) / dark theme */
   html[data-theme="dark"] body{background:#1b1f23;color:#e6e6e6}
+  /* Bildirim: iş başlayınca ve bitince sayfanın altında; ekran okuyucuya da duyurulur.
+     Notice: shown at the bottom when a job starts and ends; announced to screen readers too. */
+  .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:50;
+    max-width:min(560px,calc(100% - 24px));display:flex;gap:10px;align-items:center;padding:10px 12px;
+    background:#1f5e2e;color:#fff;border-radius:4px;box-shadow:0 2px 8px rgba(0,0,0,.35);font-size:13px}
+  .toast.err{background:#8f1d1d}
+  .jobst{font-weight:bold;color:#1d4e72}
+  .jobst.bad{color:#B00000}
+  html[data-theme="dark"] .jobst{color:#7cc4ee}
+  html[data-theme="dark"] .jobst.bad{color:#ff7b7b}
+  .toast.info{background:#1d4e72}
+  .toast button{min-height:24px;min-width:24px;background:transparent;color:#fff;border:1px solid rgba(255,255,255,.7);cursor:pointer}
   html[data-theme="dark"] .wrap,html[data-theme="dark"] dialog{background:#23292f;border-color:#3a444d;color:#e6e6e6}
   html[data-theme="dark"] h1,html[data-theme="dark"] a{color:#7cc4ee}
   html[data-theme="dark"] h2{background:#1f4a68}
@@ -143,6 +155,7 @@
     <pre id="log" tabindex="0" data-title="jobLog"></pre>
   </div>
 </main>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden><span id="toastMsg"></span><button type="button" id="toastClose" data-title="close">×</button></div>
 </div>
 
 <dialog id="confirm" aria-labelledby="confirmTitle">
@@ -264,7 +277,7 @@ async function refresh(){
         <td><input type="checkbox" aria-label="${esc(c.prefix)}" data-prefix="${esc(c.prefix)}" data-file="${esc(c.installed || "")}"${keep.has(c.prefix) ? " checked" : ""}></td>
         <td><b>${brk(c.prefix)}</b><div class="small">${esc(c.folder)}${c.latestSize ? ` · ${t("latest")}: ${mb(c.latestSize)}` : ""}</div>${c.installed && c.latest && c.latest !== c.installed ? `<div class="small newver">${t("newVersion")}: ${brk(c.latest)}</div>` : ""}${c.note ? `<div class="small note-s">${esc(c.note)}</div>` : ""}</td>
         <td class="hide-s small">${esc(c.note)}</td>
-        <td>${c.installed ? `<span class="ok">${brk(c.installed)}</span><div class="small">${mb(c.size)}</div>` : `<span class="small">${t("no")}</span>`}</td>
+        <td>${c.installed ? `<span class="ok">${brk(c.installed)}</span><div class="small">${mb(c.size)}</div>` : `<span class="small">${t("no")}</span>`}<div class="small jobst" data-jobst="${esc(c.prefix)}" hidden></div></td>
         <td>${c.installed ? `<button data-del="${esc(c.installed)}">${t("del")}</button>` : ""}</td></tr>`).join("")}
       </tbody></table>`).join("");
     for (const g of document.querySelectorAll("#content input[data-group]")) {
@@ -285,18 +298,65 @@ async function job(){
     const state = j.running ? t("running") : (j.exitCode === 0 ? t("done") : `${t("error")} (${j.exitCode})`);
     $("jobname").textContent = j.name ? `${tOpt("jobs." + j.name) || j.name}: ${state}` : "—";
     $("stop").hidden = !j.running;
+    markRows(j);
     if (j.lines && j.lines.length) { const l = $("log"); l.dataset.used = "1"; l.textContent = j.lines.join("\n"); l.scrollTop = l.scrollHeight; }
     clearTimeout(timer);
     if (j.running) timer = setTimeout(job, 2000);
-    else if (wasRunning) setTimeout(refresh, 500);
+    else if (wasRunning) {
+      setTimeout(refresh, 500);
+      // İndirme ya da doğrulama bitince bildirim (sayfa iş sırasında açıldıysa da) / a notice when a download or verify ends
+      if (j.name === "download" || j.name === "verify") {
+        const name = tOpt("jobs." + j.name) || j.name;
+        if (j.exitCode === 0) toast(t("jobDone").replace("{job}", name), "ok");
+        else toast(t("jobFailed").replace("{job}", name).replace("{code}", j.exitCode), "err");
+      }
+    }
     wasRunning = j.running;
   } catch(x){ showErr(x.message); }
 }
 
+/* İndirme sürerken içerik satırlarında durum: sırada, indiriliyor (yüzdeyle), indirildi, indirilemedi.
+   İşin kapsadığı ön ekler sunucudan (job.items), durum işin çıktı satırlarından.
+   Row status during a download: queued, downloading (with percent), downloaded, failed.
+   The prefixes come from the server (job.items), the status from the job's output lines. */
+function markRows(j){
+  const items = j.name === "download" && j.items ? j.items : [];
+  const lines = j.lines || [];
+  const lastStart = [...lines].reverse().find(l => l.startsWith(">> ") && l.includes(".zim")) || "";
+  const pct = ((lines[lines.length - 1] || "").match(/(\d+(?:[.,]\d+)?)%\s*$/) || [])[1];
+  for (const el of document.querySelectorAll("[data-jobst]")) {
+    const p = el.dataset.jobst;
+    const mine = l => l.includes(" " + p + "_") || l.includes(" " + p + " ");
+    let s = "", bad = false;
+    if (items.includes(p)) {
+      const own = lines.filter(mine), last = own[own.length - 1] || "";
+      if (last.startsWith("!! ")) { s = t("rowFailed"); bad = true; }
+      else if (!j.running) s = "";
+      else if (/^(OK|==) /.test(last)) s = t("rowDone");
+      else if (own.some(l => l.startsWith(">> "))) s = t("rowDownloading") + (pct && mine(lastStart) ? ` ${pct}%` : "");
+      else s = t("rowQueued");
+    }
+    el.textContent = s;
+    el.hidden = !s;
+    el.classList.toggle("bad", bad);
+  }
+}
+
+let toastTimer = null;
+function toast(msg, kind){
+  const el = $("toast");
+  el.className = "toast " + (kind || "");
+  $("toastMsg").textContent = msg;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, kind === "err" ? 20000 : 8000);
+}
+$("toastClose").onclick = () => { clearTimeout(toastTimer); $("toast").hidden = true; };
+
 $("dl").onclick = async () => {
   const sel = selected().map(i => i.dataset.prefix);
   if (!sel.length) return showErr(t("choose"));
-  try { showErr(""); await api("download", {prefixes: sel}); unselect(i => !sel.includes(i.dataset.prefix)); job(); } catch(x){ showErr(x.message); }
+  try { showErr(""); await api("download", {prefixes: sel}); unselect(i => !sel.includes(i.dataset.prefix)); toast(t("dlStarted").replace("{n}", sel.length), "info"); job(); } catch(x){ showErr(x.message); }
 };
 /* Seçilenlerden yalnız cihazda olanlar doğrulanır / only the selected items on the device are verified */
 $("verifySel").onclick = async () => {

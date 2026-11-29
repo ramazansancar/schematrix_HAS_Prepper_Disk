@@ -432,7 +432,7 @@ func (a *app) download(w http.ResponseWriter, r *http.Request) {
 	}
 	tmp.WriteString(strings.Join(lines, "\n") + "\n")
 	tmp.Close()
-	if err := a.work.start("download", func() { os.Remove(tmp.Name()) }, "bash", a.script("download-content.sh"), tmp.Name()); err != nil {
+	if err := a.work.startItems("download", req.Prefixes, func() { os.Remove(tmp.Name()) }, "bash", a.script("download-content.sh"), tmp.Name()); err != nil {
 		os.Remove(tmp.Name())
 		fail(w, http.StatusConflict, errCode(err))
 		return

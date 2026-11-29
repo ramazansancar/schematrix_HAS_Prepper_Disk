@@ -156,6 +156,42 @@ test.describe('yönetim paneli / admin panel', () => {
     await expect.poll(() => sent && sent.prefixes.length).toBe(await boxes.count());
     for (let i = 0; i < (await boxes.count()); i++) await expect(boxes.nth(i)).not.toBeChecked();
     await expect(group).not.toBeChecked();
+    await expect(page.locator('#toast')).toBeVisible();
+    await expect(page.locator('#toastMsg')).toContainText('İndirme başladı');
+  });
+
+  test('indirme sürerken satır durumu ve bitince bildirim / row status during a download and a notice at the end', async ({
+    page,
+  }) => {
+    // İş durumu taklit edilir: önce iki içerik indiriliyor/sırada, sonra iş biter.
+    // The job state is mocked: first two items downloading/queued, then the job ends.
+    await openPanel(page);
+    const missing = page.locator('#content input[data-prefix][data-file=""]');
+    const [a, b] = [await missing.nth(0).getAttribute('data-prefix'), await missing.nth(1).getAttribute('data-prefix')];
+    let calls = 0;
+    await page.route('**/admin/api/job', (route) => {
+      calls++;
+      const running = calls < 3;
+      const body = {
+        name: 'download',
+        items: [a, b],
+        running,
+        exitCode: 0,
+        lines: running
+          ? [
+              '>> Kiwix kataloğu alınıyor / fetching Kiwix catalog',
+              `>> ${a}_2026-01.zim indiriliyor / downloading (1 MB)`,
+              '#### 42.5%',
+            ]
+          : [`OK ${a}_2026-01.zim tamamlandı / done`, `OK ${b}_2026-01.zim tamamlandı / done`],
+      };
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    });
+    await page.evaluate(() => job());
+    await expect(page.locator(`[data-jobst="${a}"]`)).toHaveText('İndiriliyor 42.5%');
+    await expect(page.locator(`[data-jobst="${b}"]`)).toHaveText('Sırada');
+    await expect(page.locator('#toastMsg')).toHaveText('İndirme bitti.', { timeout: 15000 });
+    await expect(page.locator(`[data-jobst="${a}"]`)).toBeHidden();
   });
 
   test('seçilenleri sil penceresi, vazgeç / delete selected dialog, cancel', async ({ page }) => {

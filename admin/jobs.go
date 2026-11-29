@@ -21,6 +21,7 @@ const keepLines = 400
 type job struct {
 	mu       sync.Mutex
 	name     string
+	items    []string
 	running  bool
 	started  time.Time
 	finished time.Time
@@ -32,6 +33,7 @@ type job struct {
 
 type jobState struct {
 	Name     string   `json:"name"`
+	Items    []string `json:"items,omitempty"`
 	Running  bool     `json:"running"`
 	Started  string   `json:"started,omitempty"`
 	Finished string   `json:"finished,omitempty"`
@@ -44,7 +46,7 @@ var errBusy = errors.New("another job is running")
 func (j *job) state() jobState {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	s := jobState{Name: j.name, Running: j.running, ExitCode: j.exitCode, Lines: append([]string(nil), j.lines...)}
+	s := jobState{Name: j.name, Items: append([]string(nil), j.items...), Running: j.running, ExitCode: j.exitCode, Lines: append([]string(nil), j.lines...)}
 	if !j.started.IsZero() {
 		s.Started = j.started.Format(time.RFC3339)
 	}
@@ -70,6 +72,12 @@ func (j *job) add(line string, replaceLast bool) {
 // start betiği arka planda çalıştırır; cleanup iş bitince çağrılır (geçici dosyaları silmek için).
 // start runs the script in the background; cleanup runs when the job ends (to remove temp files).
 func (j *job) start(name string, cleanup func(), argv ...string) error {
+	return j.startItems(name, nil, cleanup, argv...)
+}
+
+// startItems start gibi; items işin kapsadığı içerikleri (ön ekleri) kaydeder, panel satırlarda "indiriliyor" gösterir.
+// startItems is like start; items records the content (prefixes) the job covers, so the panel can mark rows.
+func (j *job) startItems(name string, items []string, cleanup func(), argv ...string) error {
 	j.mu.Lock()
 	if j.running {
 		j.mu.Unlock()
@@ -89,6 +97,7 @@ func (j *job) start(name string, cleanup func(), argv ...string) error {
 		j.mu.Unlock()
 		return err
 	}
+	j.items = items
 	j.name, j.running, j.started, j.finished, j.exitCode, j.lines, j.cancel = name, true, time.Now(), time.Time{}, 0, nil, cancel
 	j.mu.Unlock()
 
