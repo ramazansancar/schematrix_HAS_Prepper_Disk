@@ -138,6 +138,7 @@ config/content.conf        list of content to download
 www/home/index.html        homepage
 www/home/acil.html         emergency page (Turkish, sourced from AFAD and EPA)
 CONTRIBUTING.md            adding content or a service, code style, tests
+docs/                      detailed guides (Turkish and English): install, admin panel, API, security
 ```
 
 ### Troubleshooting
@@ -292,6 +293,7 @@ config/content.conf          indirilecek içerik listesi
 www/home/index.html          ana sayfa
 www/home/acil.html           acil durum sayfası (AFAD ve EPA kaynaklı)
 CONTRIBUTING.md              içerik/servis ekleme, kod biçimi, testler
+docs/                        ayrıntılı belgeler (Türkçe ve İngilizce): kurulum, panel, API, güvenlik
 ```
 
 ### Sorun giderme
