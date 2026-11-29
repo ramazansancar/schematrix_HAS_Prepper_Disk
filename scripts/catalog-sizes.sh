@@ -7,11 +7,13 @@
 # Kullanım / usage:  ./scripts/catalog-sizes.sh [config-dosyası / config file]
 # Ortam / environment:  WEB=/library/www/html  CATALOG_URL=https://library.kiwix.org/catalog/v2/entries?count=-1
 #   CATALOG_FILE=<yol / path>  önceden indirilmiş katalog (download-content.sh verir) / an already downloaded catalog
+#   SIZES_OUT=<yol / path>     çıktı dosyası; repodaki ilk liste için: SIZES_OUT=config/sizes.json
+#                              output file; for the starter list in the repo: SIZES_OUT=config/sizes.json
 set -uo pipefail
 
 CONF="${1:-$(cd "$(dirname "$0")/.." && pwd)/config/content.conf}"
 WEB="${WEB:-/library/www/html}"
-OUT="$WEB/home/sizes.json"
+OUT="${SIZES_OUT:-$WEB/home/sizes.json}"
 CATALOG_URL="${CATALOG_URL:-https://library.kiwix.org/catalog/v2/entries?count=-1}"
 
 CAT="${CATALOG_FILE:-}"
@@ -39,7 +41,7 @@ while read -r folder prefix _; do
 done <"$CONF"
 
 [ "$n" -gt 0 ] || { echo "!! Katalogda eşleşen içerik yok / no matching content in the catalog" >&2; exit 0; }
-mkdir -p "$WEB/home"
+mkdir -p "$(dirname "$OUT")"
 printf '{"checked":"%s","items":{%s}}\n' "$(date -Is)" "$items" >"$OUT.tmp"
 chmod 644 "$OUT.tmp" && mv "$OUT.tmp" "$OUT"
 echo "Boyutlar / sizes: $n içerik / items → $OUT"

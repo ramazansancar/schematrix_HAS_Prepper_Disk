@@ -9,6 +9,7 @@
 #   url                  servisin adresi / the service's address
 #   check()              kuruluysa 0 döner / returns 0 when installed
 #   size()               isteğe bağlı: kuruluysa diskteki bayt / optional: bytes on disk when installed
+#   typical              isteğe bağlı: kurulu değilken gösterilen yaklaşık bayt / optional: approximate bytes shown when not installed
 # install-homepage.sh çağırır; Pi'de ve Docker'da aynı betik. / Called by install-homepage.sh; same script on the Pi and in Docker.
 #
 # Ortam / environment:  WEB=/library/www/html
@@ -30,7 +31,7 @@ for mod in "$DIR"/*.sh; do
   # Her modül kendi alt kabuğunda; biri bozuksa diğerleri etkilenmez.
   # Each module runs in its own subshell; a broken one does not affect the others.
   line=$(
-    label_tr="$name"; label_en="$name"; url=""
+    label_tr="$name"; label_en="$name"; url=""; typical=""
     check(){ return 1; }
     size(){ :; }
     # shellcheck source=/dev/null
@@ -39,8 +40,11 @@ for mod in "$DIR"/*.sh; do
     # İsteğe bağlı size(): kuruluysa diskteki bayt / optional size(): bytes on disk when installed
     bytes=""
     if [ "$installed" = true ]; then bytes=$(size 2>/dev/null | tr -dc '0-9'); fi
+    # typical: kurulu değilken gösterilecek, belgeden alınmış yaklaşık boyut / approximate size from the docs, shown when not installed
+    extra="${bytes:+,\"bytes\":$bytes}"
+    if [ "$installed" = false ] && [ -n "${typical:-}" ]; then extra=",\"typical\":${typical//[!0-9]/}"; fi
     printf '%s:{"installed":%s,"url":%s,"label":{"tr":%s,"en":%s}%s}' \
-      "$(json "$name")" "$installed" "$(json "$url")" "$(json "$label_tr")" "$(json "$label_en")" "${bytes:+,\"bytes\":$bytes}"
+      "$(json "$name")" "$installed" "$(json "$url")" "$(json "$label_tr")" "$(json "$label_en")" "$extra"
   ) || continue
   items+="${items:+,}$line"
   case "$line" in *'"installed":true'*) summary+=" $name=var/yes";; *) summary+=" $name=yok/no";; esac

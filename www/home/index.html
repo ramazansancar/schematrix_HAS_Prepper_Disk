@@ -413,7 +413,9 @@ function formatBytes(b){
 /* Servisin diskteki boyutu (services.json, ör. harita) / a service's size on disk (services.json, e.g. the map) */
 function serviceSize(services, name){
   const s = name && services && services[name];
-  return s && typeof s === "object" && s.bytes ? formatBytes(s.bytes) : "";
+  if (!s || typeof s !== "object") return "";
+  // Kuruluysa ölçülen boyut, değilse belgeden yaklaşık boyut / measured when installed, else approximate from the docs
+  return s.bytes ? formatBytes(s.bytes) : s.typical ? "~" + formatBytes(s.typical) : "";
 }
 const loadSizes = () => fetch("/home/sizes.json", {cache:"no-store"}).then(r => r.ok ? r.json() : {}).then(d => { sizes = d.items || {}; }).catch(() => {});
 Promise.all([loadBooks(), loadServices(), loadSizes()]).then(([books, services]) => { loaded = [books, services]; render(books, services); });
