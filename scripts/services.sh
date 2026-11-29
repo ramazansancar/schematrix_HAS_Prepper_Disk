@@ -8,6 +8,7 @@
 #   label_tr, label_en   görünen ad / display name
 #   url                  servisin adresi / the service's address
 #   check()              kuruluysa 0 döner / returns 0 when installed
+#   size()               isteğe bağlı: kuruluysa diskteki bayt / optional: bytes on disk when installed
 # install-homepage.sh çağırır; Pi'de ve Docker'da aynı betik. / Called by install-homepage.sh; same script on the Pi and in Docker.
 #
 # Ortam / environment:  WEB=/library/www/html
@@ -31,11 +32,15 @@ for mod in "$DIR"/*.sh; do
   line=$(
     label_tr="$name"; label_en="$name"; url=""
     check(){ return 1; }
+    size(){ :; }
     # shellcheck source=/dev/null
     . "$mod"
     if check >/dev/null 2>&1; then installed=true; else installed=false; fi
-    printf '%s:{"installed":%s,"url":%s,"label":{"tr":%s,"en":%s}}' \
-      "$(json "$name")" "$installed" "$(json "$url")" "$(json "$label_tr")" "$(json "$label_en")"
+    # İsteğe bağlı size(): kuruluysa diskteki bayt / optional size(): bytes on disk when installed
+    bytes=""
+    if [ "$installed" = true ]; then bytes=$(size 2>/dev/null | tr -dc '0-9'); fi
+    printf '%s:{"installed":%s,"url":%s,"label":{"tr":%s,"en":%s}%s}' \
+      "$(json "$name")" "$installed" "$(json "$url")" "$(json "$label_tr")" "$(json "$label_en")" "${bytes:+,\"bytes\":$bytes}"
   ) || continue
   items+="${items:+,}$line"
   case "$line" in *'"installed":true'*) summary+=" $name=var/yes";; *) summary+=" $name=yok/no";; esac
