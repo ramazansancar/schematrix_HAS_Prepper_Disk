@@ -55,6 +55,20 @@ test.describe('okuyucu / reader', () => {
     await expect(page).toHaveURL(new RegExp(`#${BOOKS[1].replace(/\./g, '\\.')}`));
   });
 
+  test('hızlı kaynak değişiminde son seçim kalır / the last choice wins when switching sources quickly', async ({
+    page,
+  }) => {
+    test.skip(BOOKS.length < 2, 'iki kitap gerekir / needs two books');
+    // Önceki sayfanın geç gelen yüklemesi yeni seçimi ezmemeli (CI'da iPhone'da bir kez görüldü).
+    // A late load of the previous page must not undo the new choice (seen once on the iPhone in CI).
+    await page.goto(`/home/oku.html#${BOOKS[0]}`);
+    await expect(page.locator(`#books option[value="${BOOKS[1]}"]`)).toHaveCount(1);
+    for (const b of [BOOKS[1], BOOKS[0], BOOKS[1]]) await page.selectOption('#books', b);
+    await expect.poll(() => frameUrl(page)).toContain(`/kiwix/content/${BOOKS[1]}`);
+    await expect(page.locator('#books')).toHaveValue(BOOKS[1]);
+    await expect(page).toHaveURL(new RegExp(`#${BOOKS[1].replace(/\./g, '\\.')}`));
+  });
+
   test('arama çerçevede, seçili kaynakta / search runs in the frame, in the selected source', async ({ page }) => {
     await page.goto(`/home/oku.html#${BOOKS[0]}`);
     await expect.poll(() => frameUrl(page)).toContain(`/kiwix/content/${BOOKS[0]}`);
