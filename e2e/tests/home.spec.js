@@ -1,0 +1,94 @@
+// Ana sayfa ve acil sayfası / homepage and emergency page
+const { test, expect } = require('@playwright/test');
+const { BOOKS, watchErrors, expectNoHorizontalScroll, themeOf } = require('./common');
+
+test.describe('ana sayfa / homepage', () => {
+  test('açılır, telefonda taşmaz, hata yok / opens, fits phones, no errors', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto('/home/');
+    await expect(page.locator('#search')).toBeVisible();
+    await expectNoHorizontalScroll(page);
+    expect(errors).toEqual([]);
+  });
+
+  test('menü kurulu servislere göre / menu follows the installed services', async ({ page }) => {
+    await page.goto('/home/');
+    await expect(page.locator('a[data-service="kiwix"]')).toBeVisible();
+    await expect(page.locator('a[data-service="kiwix"]')).toHaveAttribute('href', '/home/oku.html#library');
+    await expect(page.locator('a[data-service="has-admin iiab-admin"]')).toBeVisible();
+    // Harita bu imajda yok: menüde görünmemeli / no map in this image: hidden in the menu
+    await expect(page.locator('a[data-service="maps"]')).toBeHidden();
+  });
+
+  test('aramada kurulu kitaplar, arama okuyucuda açılır / installed books in search, results open in the reader', async ({ page }) => {
+    await page.goto('/home/');
+    for (const b of BOOKS) await expect(page.locator(`#book option[value="${b}"]`)).toHaveCount(1);
+    await page.fill('#q', 'water');
+    await page.locator('#search button, #search [type="submit"]').first().click();
+    await expect(page).toHaveURL(/\/home\/oku\.html#search\?.*pattern=water/);
+  });
+
+  test('kitap bağlantısı okuyucuya gider / book links go to the reader', async ({ page }) => {
+    test.skip(!BOOKS.length, 'kitap yok / no books');
+    await page.goto('/home/');
+    const link = page.locator(`a[href="/home/oku.html#${BOOKS[0]}"]`).first();
+    await expect(link).toBeVisible();
+    await link.click();
+    await expect(page).toHaveURL(new RegExp(`/home/oku\\.html#${BOOKS[0].replace(/\./g, '\\.')}`));
+  });
+
+  test('dil: TR ve EN, tüm HAS sayfalarında ortak / language: TR and EN, shared by all HAS pages', async ({ page }) => {
+    await page.goto('/home/');
+    await page.click('[data-lang="en"]');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('[data-t="emergency"]')).toHaveText('Emergency');
+    await expect(page.locator('#forums td.cat').first()).toHaveText('Encyclopedia');
+    await expect(page.locator('#book option').first()).toHaveText('Whole library');
+    await expect(page.locator('#stats')).toContainText('ready to use');
+    await expectNoHorizontalScroll(page);
+    await page.reload();
+    await expect(page.locator('[data-t="emergency"]')).toHaveText('Emergency');
+    // Seçim panelde ve okuyucuda da geçerli / the choice also applies to the panel and the reader
+    await page.goto('/admin/');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await page.goto('/home/oku.html');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await page.goto('/home/');
+    await page.click('[data-lang="tr"]');
+    await expect(page.locator('[data-t="emergency"]')).toHaveText('Acil Durum');
+    await expect(page.locator('#forums td.cat').first()).toHaveText('Ansiklopedi');
+  });
+
+  test('tema: koyu, açık, sistem; yeniden yüklemede kalır / theme: dark, light, system; kept on reload', async ({ page }) => {
+    await page.goto('/home/');
+    const select = page.locator('select.theme').first();
+    await select.selectOption('dark');
+    expect(await themeOf(page)).toBe('dark');
+    await page.reload();
+    expect(await themeOf(page)).toBe('dark');
+    await select.selectOption('light');
+    expect(await themeOf(page)).toBe('light');
+    // Sistem: cihazın ayarını izler / system follows the device setting
+    await select.selectOption('system');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect.poll(() => themeOf(page)).toBe('dark');
+    await page.emulateMedia({ colorScheme: 'light' });
+    await expect.poll(() => themeOf(page)).toBe('light');
+  });
+});
+
+test.describe('acil sayfası / emergency page', () => {
+  test('112 görünür, taşmaz, hata yok / shows 112, fits, no errors', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto('/home/acil.html');
+    await expect(page.locator('body')).toContainText('112');
+    await expectNoHorizontalScroll(page);
+    expect(errors).toEqual([]);
+  });
+
+  test('ana sayfadan açılır / opens from the homepage', async ({ page }) => {
+    await page.goto('/home/');
+    await page.locator('a[href="/home/acil.html"]').first().click();
+    await expect(page).toHaveURL(/\/home\/acil\.html$/);
+  });
+});

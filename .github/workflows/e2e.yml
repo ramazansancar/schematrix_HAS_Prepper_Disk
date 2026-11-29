@@ -1,0 +1,126 @@
+name: E2E
+
+# Tarayıcı testleri (Playwright): Docker imajı açılır, ana sayfa, okuyucu, acil sayfası ve yönetim paneli
+# masaüstünde (Chromium, Firefox, WebKit) ve telefon/tabletlerde (Pixel, Galaxy, iPhone SE, büyük iPhone,
+# iPad, Android'de Firefox) denenir. Her Playwright sürümü kendi tarayıcılarıyla gelir; eski sürümler hâlâ
+# kullanılan eski tarayıcıları dener (afette eski telefonlar da bağlanır).
+# Browser tests (Playwright): the Docker image is started and the homepage, reader, emergency page and admin
+# panel are tested on desktop (Chromium, Firefox, WebKit) and on phones/tablets (Pixel, Galaxy, iPhone SE,
+# a large iPhone, iPad, Firefox on Android). Every Playwright version ships its own browsers; the older ones
+# test older browsers people still use (old phones connect to the box in a disaster too).
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'docker/**'
+      - 'admin/**'
+      - 'www/**'
+      - 'scripts/**'
+      - 'config/**'
+      - 'e2e/**'
+      - '.github/workflows/e2e.yml'
+  pull_request:
+    paths:
+      - 'docker/**'
+      - 'admin/**'
+      - 'www/**'
+      - 'scripts/**'
+      - 'config/**'
+      - 'e2e/**'
+      - '.github/workflows/e2e.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: E2E (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Destek sınırları: işletim sistemi ya da cihaz için son sürümler ve ESR'ler.
+        # Support limits: the last versions for an OS or a device, and the ESR releases.
+        include:
+          # e2e/package-lock.json'daki sürüm / the version in e2e/package-lock.json
+          - name: latest browsers
+            slug: latest
+          # Firefox 140 güncel ESR / Firefox 140 is the current ESR
+          - name: Chrome 139, Firefox 140 ESR, Safari 26.0
+            slug: chrome139
+            playwright: 1.54.2
+          - name: Chrome 130, Firefox 131, Safari 18.0
+            slug: chrome130
+            playwright: 1.48.2
+          # Chrome 128 macOS 10.15'te son / Chrome 128 is the last one on macOS 10.15
+          - name: Chrome 128, Firefox 128 ESR, Safari 18.0
+            slug: chrome128
+            playwright: 1.46.1
+          # Chrome 116 macOS 10.13/10.14'te, Firefox 115 ESR Windows 7/8.1'de son
+          # Chrome 116 is the last on macOS 10.13/10.14, Firefox 115 ESR the last on Windows 7/8.1
+          - name: Chrome 116, Firefox 115 ESR, Safari 17.0
+            slug: chrome116
+            playwright: 1.37.1
+            image: jammy
+          # Chrome 109 Windows 7/8.1'de, Safari 16 iPhone 8 ve X'te son
+          # Chrome 109 is the last on Windows 7/8.1, Safari 16 the last on the iPhone 8 and X
+          - name: Chrome 109, Firefox 107, Safari 16.4
+            slug: chrome109
+            playwright: 1.29.2
+            image: jammy
+          # Safari 15 iPhone 6s ve 7'de son / Safari 15 is the last on the iPhone 6s and 7
+          - name: Chrome 102, Firefox 99, Safari 15.4
+            slug: chrome102
+            playwright: 1.22.2
+            image: focal
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: docker/setup-buildx-action@v4.4.1
+
+      # Docker iş akışının amd64 önbelleği kullanılır / uses the amd64 cache of the Docker workflow
+      - name: İmaj / image
+        uses: docker/build-push-action@v7.4.0
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: 'false'
+        with:
+          context: .
+          file: docker/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: has-disk:e2e
+          cache-from: type=gha,scope=amd64
+
+      - name: HAS konteyneri, hesap, iki ZIM / HAS container, account, two ZIMs
+        run: bash e2e/prepare.sh has-disk:e2e
+
+      - name: Sürüm / version
+        id: ver
+        env:
+          VERSION: ${{ matrix.playwright }}
+        run: echo "playwright=${VERSION:-$(node -p "require('./e2e/package-lock.json').packages['node_modules/@playwright/test'].version")}" >> "$GITHUB_OUTPUT"
+
+      - name: Playwright ${{ steps.ver.outputs.playwright }}
+        env:
+          CI: '1'
+          VERSION: ${{ steps.ver.outputs.playwright }}
+          FLAVOR: ${{ matrix.image || 'noble' }}
+        run: bash e2e/run.sh "$VERSION" "$FLAVOR"
+
+      - name: Rapor / report
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: e2e-${{ matrix.slug }}-playwright${{ steps.ver.outputs.playwright }}-${{ matrix.image || 'noble' }}
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 14
+          if-no-files-found: ignore

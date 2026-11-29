@@ -1,0 +1,126 @@
+// HAS okuyucusu: Kiwix içeriği HAS çubuğuyla / HAS reader: Kiwix content with the HAS bar
+const { test, expect } = require('@playwright/test');
+const { BOOKS, watchErrors, expectNoHorizontalScroll, themeOf } = require('./common');
+
+const frameUrl = (page) => page.evaluate(() => {
+  try { return document.getElementById('frame').contentWindow.location.href; } catch (e) { return ''; }
+});
+
+test.describe('okuyucu / reader', () => {
+  test.beforeEach(() => test.skip(!BOOKS.length, 'kitap yok / no books (prepare.sh)'));
+
+  test('kitap çerçevede açılır, çubuk telefona sığar / the book opens in the frame, the bar fits phones', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto(`/home/oku.html#${BOOKS[0]}`);
+    await expect.poll(() => frameUrl(page)).toContain(`/kiwix/content/${BOOKS[0]}`);
+    await expect(page.frameLocator('#frame').locator('body')).not.toBeEmpty();
+    await expectNoHorizontalScroll(page);
+    // Çubuk en fazla iki satır / the bar takes at most two rows
+    const barHeight = await page.locator('.bar').evaluate((e) => e.getBoundingClientRect().height);
+    expect(barHeight).toBeLessThan(120);
+    // İframe görünür alanı kaplar / the frame fills the visible area
+    const frameHeight = await page.locator('#frame').evaluate((e) => e.getBoundingClientRect().height);
+    expect(frameHeight).toBeGreaterThan(200);
+    expect(errors).toEqual([]);
+  });
+
+  test('içerikteki bağlantı tıklanır, adres güncellenir / links inside the content work and update the address', async ({ page }) => {
+    await page.goto(`/home/oku.html#${BOOKS[0]}`);
+    await expect.poll(() => frameUrl(page)).toContain(`/kiwix/content/${BOOKS[0]}`);
+    const frame = page.frameLocator('#frame');
+    const link = frame.locator('a[href]:not([href^="http"]):not([href^="#"]):not([href^="mailto"])').first();
+    await expect(link).toBeVisible();
+    const before = await frameUrl(page);
+    await link.click();
+    await expect.poll(() => frameUrl(page)).not.toBe(before);
+    // Adres çubuğu çerçevedeki sayfayı gösterir / the address bar follows the page in the frame
+    await expect.poll(() => page.evaluate(() => location.hash)).toContain(BOOKS[0]);
+  });
+
+  test('kaynaklar arası geçiş / switching between sources', async ({ page }) => {
+    test.skip(BOOKS.length < 2, 'iki kitap gerekir / needs two books');
+    await page.goto(`/home/oku.html#${BOOKS[0]}`);
+    for (const b of BOOKS) await expect(page.locator(`#books option[value="${b}"]`)).toHaveCount(1);
+    await page.selectOption('#books', BOOKS[1]);
+    await expect.poll(() => frameUrl(page)).toContain(`/kiwix/content/${BOOKS[1]}`);
+    await expect(page).toHaveURL(new RegExp(`#${BOOKS[1].replace(/\./g, '\\.')}`));
+  });
+
+  test('arama çerçevede, seçili kaynakta / search runs in the frame, in the selected source', async ({ page }) => {
+    await page.goto(`/home/oku.html#${BOOKS[0]}`);
+    await expect.poll(() => frameUrl(page)).toContain(`/kiwix/content/${BOOKS[0]}`);
+    await page.fill('#q', 'water');
+    await page.press('#q', 'Enter');
+    await expect.poll(() => frameUrl(page)).toMatch(/\/kiwix\/search\?.*pattern=water/);
+    expect(await frameUrl(page)).toContain(`books.name=${BOOKS[0]}`);
+  });
+
+  test('rastgele sayfa / random page', async ({ page }) => {
+    await page.goto(`/home/oku.html#${BOOKS[0]}`);
+    await expect.poll(() => frameUrl(page)).toContain(`/kiwix/content/${BOOKS[0]}`);
+    const before = await frameUrl(page);
+    await page.click('#random');
+    await expect.poll(() => frameUrl(page)).not.toBe(before);
+    expect(await frameUrl(page)).toContain(`/kiwix/content/${BOOKS[0]}`);
+  });
+
+  test('ana sayfa düğmesi / home button', async ({ page }) => {
+    await page.goto(`/home/oku.html#${BOOKS[0]}`);
+    await page.click('.bar a.home');
+    await expect(page).toHaveURL(/\/home\/$/);
+  });
+
+  test('dil: TR ve EN / language: TR and EN', async ({ page }) => {
+    await page.goto(`/home/oku.html#${BOOKS[0]}`);
+    await page.click('[data-lang="en"]');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('#books option').first()).toHaveText(/all/i);
+    await page.click('[data-lang="tr"]');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'tr');
+  });
+
+  test('tema seçimi / theme choice', async ({ page }) => {
+    await page.goto(`/home/oku.html#${BOOKS[0]}`);
+    await page.selectOption('#theme', 'dark');
+    expect(await themeOf(page)).toBe('dark');
+    await page.selectOption('#theme', 'light');
+    expect(await themeOf(page)).toBe('light');
+  });
+});
+
+test.describe('kitaplık / library', () => {
+  test.beforeEach(() => test.skip(!BOOKS.length, 'kitap yok / no books (prepare.sh)'));
+
+  test('/kiwix/ okuyucunun kitaplığına gider / /kiwix/ goes to the reader library', async ({ page }) => {
+    await page.goto('/kiwix/');
+    await expect(page).toHaveURL(/\/home\/oku\.html#library/);
+    await expect.poll(() => frameUrl(page)).toContain('/kiwix/?has=1');
+  });
+
+  test('kitaplıkta kitaba tıklayınca okuyucuda açılır / a book clicked in the library opens in the reader', async ({ page }, testInfo) => {
+    await page.goto('/home/oku.html#library');
+    const book = page.frameLocator('#frame').locator('a[href*="viewer#"]').first();
+    const drawn = await book.waitFor({ timeout: 15000 }).then(() => true, () => false);
+    if (drawn) {
+      await book.click();
+    } else {
+      // Eski tarayıcı: Kiwix kitaplığı liste çizemedi, okuyucu cihazdaki kaynakları düz liste olarak gösterir.
+      // Older browser: Kiwix's library drew no list, the reader shows the sources on the device as a plain list.
+      testInfo.annotations.push({ type: 'note', description: 'Kiwix kitaplığı çizilmedi, yedek liste / Kiwix library not drawn, fallback list' });
+      const fallback = page.locator('#msg ul.fallback a').first();
+      await expect(fallback).toBeVisible({ timeout: 20000 });
+      await fallback.click();
+    }
+    await expect(page).not.toHaveURL(/#library/);
+    await expect.poll(() => frameUrl(page)).toContain('/kiwix/content/');
+  });
+
+  test('koyu temada kitaplık da koyu / the library follows the dark theme', async ({ page }) => {
+    await page.goto('/home/oku.html#library');
+    await expect.poll(() => frameUrl(page)).toContain('/kiwix/?has=1');
+    await page.selectOption('#theme', 'dark');
+    await expect.poll(() => page.evaluate(() => {
+      try { return !!document.getElementById('frame').contentDocument.getElementById('has-dark'); } catch (e) { return false; }
+    })).toBe(true);
+  });
+});
