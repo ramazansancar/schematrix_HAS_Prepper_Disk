@@ -137,6 +137,7 @@ config/iiab-overrides.yml  Internet-in-a-Box settings
 config/content.conf        list of content to download
 www/home/index.html        homepage
 www/home/acil.html         emergency page (Turkish, sourced from AFAD and EPA)
+CONTRIBUTING.md            adding content or a service, code style, tests
 ```
 
 ### Troubleshooting
@@ -290,6 +291,7 @@ config/iiab-overrides.yml    Internet-in-a-Box ayarları
 config/content.conf          indirilecek içerik listesi
 www/home/index.html          ana sayfa
 www/home/acil.html           acil durum sayfası (AFAD ve EPA kaynaklı)
+CONTRIBUTING.md              içerik/servis ekleme, kod biçimi, testler
 ```
 
 ### Sorun giderme
