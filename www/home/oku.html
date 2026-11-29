@@ -53,6 +53,7 @@
   }
   iframe{flex:1;border:0;width:100%;background:#fff}
   .msg{padding:20px;background:#fff;flex:1}
+  .msg ul.fallback{font-size:16px;line-height:2}
   /* Koyu tema (data-theme="dark", başta seçilir) / dark theme */
   html[data-theme="dark"] body{background:#1b1f23;color:#e6e6e6}
   html[data-theme="dark"] .bar{background:#1f2a33;border-bottom:1px solid #2f3b45}
@@ -86,10 +87,10 @@ const K = "/kiwix";
 const T = {
   tr:{tSystem:"◐ Sistem", tDark:"● Koyu", tLight:"○ Açık", home:"Ana sayfa", library:"Kütüphane", book:"Kaynağın başı", all:"Tüm kaynaklar", search:"Ara", random:"Rastgele",
       ph:"Bu kaynakta ara…", phAll:"Tüm kaynaklarda ara…", none:"Cihazda henüz kaynak yok. İçerik yönetim panelinden indirilebilir.",
-      noKiwix:"Kütüphaneye ulaşılamadı."},
+      noKiwix:"Kütüphaneye ulaşılamadı.", libFallback:"Kitaplık sayfası bu tarayıcıda açılamadı. Cihazdaki kaynaklar:"},
   en:{tSystem:"◐ System", tDark:"● Dark", tLight:"○ Light", home:"Home", library:"Library", book:"Source start", all:"All sources", search:"Search", random:"Random",
       ph:"Search this source…", phAll:"Search all sources…", none:"No sources on this device yet. Content can be downloaded from the admin panel.",
-      noKiwix:"Could not reach the library."}
+      noKiwix:"Could not reach the library.", libFallback:"The library page could not be shown in this browser. Sources on this device:"}
 };
 let lang = (() => { try { return localStorage.getItem("has-lang"); } catch(e) { return null; } })()
   || ((navigator.language || "tr").toLowerCase().startsWith("tr") ? "tr" : "en");
@@ -111,6 +112,25 @@ for (const b of document.querySelectorAll("[data-lang]")) b.onclick = () => {
 };
 
 function showMsg(m){ frame.hidden = true; const e = $("msg"); e.textContent = m; e.hidden = false; }
+const escHtml = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+/* Kiwix'in kitaplık sayfası eski tarayıcılarda (ör. Chrome 102, Safari 15) listeyi çizemiyor. Birkaç saniye
+   içinde kitap bağlantısı çıkmazsa cihazdaki kaynaklar düz bir liste olarak gösterilir.
+   Kiwix's library page cannot draw its list in older browsers (e.g. Chrome 102, Safari 15). If no book link
+   shows up within a few seconds, the sources on the device are shown as a plain list. */
+let libTimer = null;
+function libraryFallback(){
+  clearTimeout(libTimer);
+  libTimer = setTimeout(() => {
+    let d;
+    try { d = frame.contentDocument; if (!d || !(d.location.pathname === K + "/" || d.location.pathname === K)) return; } catch(e) { return; }
+    if (d.querySelector('a[href*="viewer#"]') || !books.length) return;
+    const e = $("msg");
+    e.innerHTML = `<p>${escHtml(t("libFallback"))}</p><ul class="fallback">` +
+      books.map(b => `<li><a href="#${escHtml(b.name)}">${escHtml(b.title)}</a></li>`).join("") + "</ul>";
+    e.hidden = false; frame.hidden = true;
+  }, 8000);
+}
 
 /* Kiwix kataloğu: cihazdaki kaynaklar / the Kiwix catalog: sources on this device */
 async function loadBooks(){
@@ -147,6 +167,7 @@ function hashToSrc(h){
 }
 function open(h){
   if (!h) return;
+  clearTimeout(libTimer);
   frame.hidden = false; $("msg").hidden = true;
   if (frame.dataset.h !== h) { frame.dataset.h = h; frame.src = hashToSrc(h); }
   if (h === "library" || h.startsWith("library?")) setCurrent("");
@@ -173,6 +194,7 @@ frame.addEventListener("load", () => {
     // Kiwix kitaplık sayfasının karanlık teması yok; karanlık temada renkleri ters çevir (resimler korunur).
     // Kiwix's library page has no dark theme; in dark mode invert its colours (images kept as they are).
     libraryTheme();
+    libraryFallback();
     if (!location.hash.slice(1).startsWith("library")) history.replaceState(null, "", "#library");
     setCurrent("");
     try { document.title = (frame.contentDocument.title || "Kiwix") + " · HAS_PrepperDisk"; } catch(e) {}
