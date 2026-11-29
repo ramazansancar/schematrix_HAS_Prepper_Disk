@@ -8,6 +8,7 @@ import (
 	"crypto/subtle"
 	"embed"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -271,7 +272,25 @@ type contentItem struct {
 	Note      string `json:"note"`
 	Installed string `json:"installed,omitempty"`
 	Size      int64  `json:"size,omitempty"`
+	Lang      string `json:"lang"`
 	line      string
+}
+
+// langOf ZIM adının ikinci parçasını dil kodu sayar (wikipedia_tr_all_maxi → tr, zimgit-water_en → en,
+// solar.lowtechmagazine.com_mul_all → mul); yoksa boş. Panel içeriği buna göre gruplar.
+// langOf takes the second part of the ZIM name as the language code (wikipedia_tr_all_maxi → tr,
+// zimgit-water_en → en, solar.lowtechmagazine.com_mul_all → mul); empty otherwise. The panel groups by it.
+func langOf(prefix string) string {
+	parts := strings.Split(prefix, "_")
+	if len(parts) < 2 || len(parts[1]) < 2 || len(parts[1]) > 3 {
+		return ""
+	}
+	for _, c := range parts[1] {
+		if c < 'a' || c > 'z' {
+			return ""
+		}
+	}
+	return parts[1]
 }
 
 var zimName = regexp.MustCompile(`^[A-Za-z0-9._-]+\.zim$`)
@@ -293,7 +312,7 @@ func (a *app) readContent() ([]contentItem, error) {
 		if len(fields) < 2 {
 			continue
 		}
-		items = append(items, contentItem{Folder: fields[0], Prefix: fields[1], Note: strings.TrimSpace(note), line: line})
+		items = append(items, contentItem{Folder: fields[0], Prefix: fields[1], Note: strings.TrimSpace(note), Lang: langOf(fields[1]), line: line})
 	}
 	return items, sc.Err()
 }
@@ -403,8 +422,46 @@ func (a *app) download(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 202, map[string]bool{"started": true})
 }
 
+// verify gövdesiz ya da {} ile tüm ZIM'leri, {"files": [...]} ile yalnız seçilenleri doğrular.
+// Dosya adları ZIM adı kuralına uymalı ve klasörde olmalı; betiğe yalnız tam yollar gider.
+// verify checks every ZIM with an empty body or {}, only the chosen ones with {"files": [...]}.
+// File names must match the ZIM name rule and exist; only full paths reach the script.
 func (a *app) verify(w http.ResponseWriter, r *http.Request) {
-	if err := a.work.start("verify", nil, "bash", a.script("verify-content.sh"), a.cfg.zimDir()); err != nil {
+	var req struct {
+		Files *[]string `json:"files"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && err != io.EOF {
+		fail(w, http.StatusBadRequest, "bad_request")
+		return
+	}
+	argv := []string{"bash", a.script("verify-content.sh"), a.cfg.zimDir()}
+	if req.Files != nil {
+		if len(*req.Files) == 0 {
+			fail(w, http.StatusBadRequest, "choose_content")
+			return
+		}
+		seen := map[string]bool{}
+		var paths []string
+		for _, f := range *req.Files {
+			if !zimName.MatchString(f) {
+				fail(w, http.StatusBadRequest, "invalid_file")
+				return
+			}
+			p := filepath.Join(a.cfg.zimDir(), f)
+			if _, err := os.Stat(p); err != nil {
+				fail(w, http.StatusNotFound, "file_not_found")
+				return
+			}
+			if !seen[p] {
+				seen[p] = true
+				paths = append(paths, p)
+			}
+		}
+		// Betik tek dosya ya da klasör alır; seçilenler tek tek doğrulanır, biri bozuksa iş hata koduyla biter.
+		// The script takes one file or a directory; each chosen file is checked, the job fails if any is bad.
+		argv = append([]string{"bash", "-c", `rc=0; for f; do bash "$0" "$f" || rc=1; done; exit $rc`, a.script("verify-content.sh")}, paths...)
+	}
+	if err := a.work.start("verify", nil, argv...); err != nil {
 		fail(w, http.StatusConflict, errCode(err))
 		return
 	}

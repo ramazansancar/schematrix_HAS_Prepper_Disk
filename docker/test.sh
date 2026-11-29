@@ -269,6 +269,8 @@ check "durum: disk boyutu / status: disk size" has "$st" '"disk":\{"free":[1-9][
 check "durum: servisler / status: services" has "$st" '"services":\{"checked"'
 nconf=$(grep -cvE '^[[:space:]]*(#|$)' "$REPO/config/content.conf")
 check "durum: content.conf'un tüm satırları / every content.conf entry ($nconf)" test "$(grep -o '"prefix":' <<<"$st" | wc -l)" = "$nconf"
+check "durum: içerikte dil kodu / status: language per item (tr)" has "$st" '"prefix":"wikipedia_tr_all_maxi"[^}]*"lang":"tr"'
+check "durum: içerikte dil kodu / status: language per item (en)" has "$st" '"prefix":"zimgit-water_en"[^}]*"lang":"en"'
 check "users.json izni 600 / mode 600" test "$(mode /library/has-admin/users.json)" = 600
 check "sessions.json izni 600 / mode 600" test "$(mode /library/has-admin/sessions.json)" = 600
 no_plain_password() { local u; u=$(docker exec "$NAME" cat /library/has-admin/users.json); [[ $u != *"$PASS"* ]]; }
@@ -299,6 +301,9 @@ req POST /delete "{\"file\":\"../../has-admin/x.zim\",\"password\":\"$PASS\"}"; 
 req POST /delete '{"file":"yok.zim","password":"yanlis-sifre-00"}'; expect "silmede yanlış şifre / wrong password on delete" 403 wrong_password
 req POST /delete '{"file":"yok.zim","password":""}'; expect "silmede boş şifre / empty password on delete" 403 wrong_password
 req POST /delete "{\"file\":\"yok.zim\",\"password\":\"$PASS\"}"; expect "olmayan dosya / missing file" 404 file_not_found
+req POST /verify '{"files":[]}'; expect "seçili doğrulamada boş liste / empty list for selective verify" 400 choose_content
+req POST /verify '{"files":["../users.json"]}'; expect "seçili doğrulamada geçersiz ad / invalid name for selective verify" 400 invalid_file
+req POST /verify '{"files":["yok.zim"]}'; expect "seçili doğrulamada olmayan dosya / missing file for selective verify" 404 file_not_found
 
 # Boş kütüphanede doğrulama işi çalışır, iş kaydı yalnız root okur.
 # A verify job runs on an empty library; the job log is root-only.
@@ -338,6 +343,9 @@ if [ "$DOWNLOAD" = 1 ]; then
   check "rastgele sayfa / random page" test "$(code "$BASE/kiwix/random?content=$B")" = 302
   req POST /verify '{}'; expect "doğrulama başladı / verify started" 202 started
   wait_job verify; check "doğrulama / verify (exit $JOB_EXIT)" test "$JOB_EXIT" = 0
+  req POST /verify "{\"files\":[\"$F\"]}"; expect "seçili doğrulama başladı / selective verify started" 202 started
+  wait_job verify; check "seçili doğrulama / selective verify (exit $JOB_EXIT)" test "$JOB_EXIT" = 0
+  req GET /job; expect "seçili doğrulama yalnız o dosyaya bakar / selective verify checks that file" 200 "$F"
 fi
 
 # ---------------------------------------------------------------- yeniden başlatma / restart
