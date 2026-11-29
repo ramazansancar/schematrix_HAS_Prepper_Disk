@@ -79,7 +79,11 @@ jobs:
           - { platform: linux/arm64, scope: arm64, runner: ubuntu-24.04-arm, qemu: false, full: false }
           - { platform: linux/arm/v7, scope: armv7, runner: ubuntu-latest, qemu: true, full: false }
           - { platform: linux/arm/v6, scope: armv6, runner: ubuntu-latest, qemu: true, full: false }
-          - { platform: linux/386, scope: '386', runner: ubuntu-latest, qemu: false, full: false }
+          # 386 ubuntu-24.04'te: ubuntu-latest (26.04) Docker 29.4.2 ile geliyor, o sürüm 32 bit x86'da socketcall'u
+          # kapatıyor (actions/runner-images#14790, moby/profiles#21; 29.4.3'te düzeldi). 24.04'te Docker 28.0.4.
+          # 386 on ubuntu-24.04: ubuntu-latest (26.04) ships Docker 29.4.2, which blocks socketcall on 32-bit x86
+          # (actions/runner-images#14790, moby/profiles#21; fixed in 29.4.3). 24.04 has Docker 28.0.4.
+          - { platform: linux/386, scope: '386', runner: ubuntu-24.04, qemu: false, full: false }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

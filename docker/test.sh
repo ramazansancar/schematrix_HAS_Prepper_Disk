@@ -110,7 +110,6 @@ wait_job() {
 setup_code_logged() { docker logs "$NAME" 2>&1 | grep -q 'first-run setup code: '; }
 nosniff() { curl -sI "$BASE/home/" | grep -qi '^x-content-type-options: nosniff'; }
 cookie_flags() { grep -i '^set-cookie:' "$WORK/h" | grep -i httponly | grep -qi 'samesite=strict'; }
-cli_reset() { printf '%s\n' "$PASS2" | docker exec -i "$NAME" has-admin reset-password "$ADMIN" --stdin | grep -q 'password changed'; }
 
 echo "# imaj / image: $IMAGE ${PLATFORM:+($PLATFORM)}"
 docker volume create "$VOL" >/dev/null
@@ -118,6 +117,14 @@ run_args=(-d --name "$NAME" -p "127.0.0.1:$PORT:8080" -v "$VOL:/library"
   --read-only --tmpfs /tmp --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add DAC_OVERRIDE
   --security-opt no-new-privileges:true --health-interval 3s --health-start-period 3s)
 if [ -n "$PLATFORM" ]; then run_args+=(--platform "$PLATFORM"); fi
+# Docker 29.4.2'nin varsayılan seccomp profili socketcall'u kapatıyor (moby/profiles#21, 29.4.3'te geri alındı);
+# 32 bit x86'da Go ve kiwix-serve ağ çağrılarını onunla yapar. Güvenliği gevşetmek yerine nedeni söyleyip dur.
+# Docker 29.4.2's default seccomp profile blocks socketcall (moby/profiles#21, reverted in 29.4.3); on 32-bit x86
+# Go and kiwix-serve make their network calls through it. Say why and stop instead of weakening the hardening.
+if [ "$PLATFORM" = linux/386 ] && [ "$(docker version -f '{{.Server.Version}}' 2>/dev/null)" = 29.4.2 ]; then
+  bad "Docker 29.4.2 linux/386 çalıştıramaz, 29.4.3+ gerekir / cannot run linux/386, needs 29.4.3+ (moby/profiles#21)"
+  exit 1
+fi
 if ! docker run "${run_args[@]}" "$IMAGE" >/dev/null; then
   bad "konteyner açılmadı / container did not start"; exit 1
 fi
@@ -197,7 +204,9 @@ req GET /session; expect "oturum yeniden başlatmada kalır / session survives r
 NOJAR=1 req GET /session; expect "kullanıcı kalıcı / user persists" 200 '"setup":false'
 
 # ---------------------------------------------------------------- komut satırından şifre / CLI password reset
-check "reset-password --stdin" cli_reset
+reset_out=$(printf '%s\n' "$PASS2" | docker exec -i "$NAME" has-admin reset-password "$ADMIN" --stdin 2>&1)
+reset_rc=$?
+if [ "$reset_rc" = 0 ]; then ok "reset-password --stdin"; else bad "reset-password --stdin (çıkış / exit $reset_rc: $reset_out)"; fi
 req GET /session; expect "şifre değişince eski oturum kapanır / old session ends" 200 '"user":""'
 NOJAR=1 req POST /login "{\"user\":\"$ADMIN\",\"password\":\"$PASS\"}"; expect "eski şifre geçmez / old password rejected" 401 wrong_login
 req POST /login "{\"user\":\"$ADMIN\",\"password\":\"$PASS2\"}"; expect "yeni şifreyle giriş / login with new password" 200 "\"user\":\"$ADMIN\""
@@ -218,6 +227,19 @@ check "kiwix-serve root değil / not root" kiwix_not_root
 check "nginx süreçleri root değil / nginx not root" nginx_not_root
 check "yalnız 8080 dışa açık / only 8080 listens outside ($(echo $listen))" only_8080_outside
 check "kök dosya sistemi salt okunur / read-only root fs" root_fs_read_only
+
+# Panel durursa ana sayfa ve Kiwix açık kalmalı, panel kendiliğinden geri gelmeli.
+# If the panel stops, the homepage and Kiwix must stay up and the panel must come back by itself.
+docker exec "$NAME" pkill -x has-admin
+sleep 2
+check "panel durunca ana sayfa açık / homepage up while the panel is down" test "$(code "$BASE/home/")" = 200
+check "panel durunca Kiwix açık / Kiwix up while the panel is down" test "$(code "$BASE/kiwix/?has=1")" = 200
+back=0
+for _ in $(seq 1 60); do
+  if [ "$(code "$API/session")" = 200 ]; then back=1; break; fi
+  sleep 1
+done
+check "panel kendiliğinden geri geldi / panel restarted by itself" test "$back" = 1
 
 # Hatalı denemede bekleme (en sonda: bu adresi bir dakika kilitler).
 # Growing wait after failed attempts (last: it locks this address for a minute).

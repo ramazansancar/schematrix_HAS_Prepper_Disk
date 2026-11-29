@@ -4,7 +4,7 @@
 
 Raspberry Pi'si olmayanlar için: HAS ana sayfası, acil durum sayfası ve Kiwix (Vikipedi ve diğer ZIM arşivleri) tek bir konteynerde. Dizüstü, masaüstü, NAS, eski bilgisayar ya da Pi'de çalışır.
 
-**Platformlar:** `linux/amd64`, `linux/arm64` (Pi 3/4/5 64 bit), `linux/arm/v7` ve `linux/arm/v6` (32 bit Pi, Pi Zero), `linux/386`.
+**Platformlar:** `linux/amd64`, `linux/arm64` (Pi 3/4/5 64 bit), `linux/arm/v7` ve `linux/arm/v6` (32 bit Pi, Pi Zero), `linux/386`. Not: yalnız Docker 29.4.2'de 386 imajı ağa çıkamaz; o sürümün güvenlik profili 32 bit x86'nın ağ çağrısını (`socketcall`) kapatıyordu ([moby/profiles#21](https://github.com/moby/profiles/pull/21)), 29.4.3'te geri alındı. Docker'ı güncellemek yeterli.
 
 **İmajda olanlar:** ana sayfa (`www/home`), Kiwix (`kiwix-serve` 3.8.2), içerik indirme (`scripts/download-content.sh`, aynı `config/content.conf` listesi) ve çevrimdışı doğrulama (`scripts/verify-content.sh`).
 **Olmayanlar:** Wi-Fi hotspot, captive portal, Kolibri, harita, IIAB yönetim paneli (yerine HAS yönetim paneli var). Bunlar Pi kurulumunda (`install.sh`) var. Docker'da cihazınızın kendi ağı kullanılır.
@@ -40,6 +40,7 @@ Ana sayfa: `http://<cihaz-ip>:8080/home/`. İndirme bitince Kiwix yeni içeriği
 - Taban imaj Alpine 3.24.4 (sürüme sabit); Kiwix resmî statik ikili dosyaları sürüm + SHA-256 ile doğrulanıyor.
 - Her derlemede `apk upgrade` çalışır; GitHub Actions imajı her hafta yeniden derler, güvenlik düzeltmeleri böyle gelir.
 - `kiwix-serve` ve `nginx` root olmayan `has` kullanıcısıyla çalışır; kök dosya sistemi salt okunur, yetkilerin hepsi düşürülür (yalnız kullanıcı değişimi ve `/library`'ye yazma için üç yetki kalır), erişim kaydı tutulmaz.
+- Yönetim paneli durursa yalnız panel 10 sn sonra yeniden başlar; ana sayfa ve Kiwix açık kalır.
 - Kiwix yalnız konteyner içinde (127.0.0.1) dinler, dışarıya nginx üzerinden açılır.
 
 ### Test
@@ -58,7 +59,7 @@ GitHub Actions her push'ta ve PR'da beş mimarinin hepsini ayrı ayrı derleyip 
 
 For people without a Raspberry Pi: the HAS homepage, the emergency page and Kiwix (Wikipedia and other ZIM archives) in one container. Runs on a laptop, desktop, NAS, old PC or a Pi.
 
-**Platforms:** `linux/amd64`, `linux/arm64` (64-bit Pi 3/4/5), `linux/arm/v7` and `linux/arm/v6` (32-bit Pi, Pi Zero), `linux/386`.
+**Platforms:** `linux/amd64`, `linux/arm64` (64-bit Pi 3/4/5), `linux/arm/v7` and `linux/arm/v6` (32-bit Pi, Pi Zero), `linux/386`. Note: only on Docker 29.4.2 the 386 image has no network; that version's security profile blocked the 32-bit x86 network call (`socketcall`) ([moby/profiles#21](https://github.com/moby/profiles/pull/21)), reverted in 29.4.3. Updating Docker is enough.
 
 **Included:** homepage (`www/home`), Kiwix (`kiwix-serve` 3.8.2), content download (`scripts/download-content.sh`, same `config/content.conf` list) and offline verification (`scripts/verify-content.sh`).
 **Not included:** Wi-Fi hotspot, captive portal, Kolibri, maps, IIAB admin console (the HAS admin panel replaces it). These come with the Pi install (`install.sh`). With Docker the device's own network is used.
@@ -94,6 +95,7 @@ Homepage: `http://<device-ip>:8080/home/`. Kiwix picks up new content without a 
 - Base image Alpine 3.24.4 (pinned by version); the official static Kiwix binaries are checked against a pinned SHA-256.
 - `apk upgrade` runs on every build and GitHub Actions rebuilds the image weekly, so security fixes get in.
 - `kiwix-serve` and `nginx` run as the non-root `has` user; the root filesystem is read-only, all capabilities are dropped except three (switching user and writing to `/library`), no access log.
+- If the admin panel stops, only the panel restarts after 10 s; the homepage and Kiwix stay up.
 - Kiwix only listens inside the container (127.0.0.1) and is exposed through nginx.
 
 ### Tests
