@@ -11,11 +11,12 @@ LIB=/library/zims/library.xml
 mkdir -p /library/zims/content /library/www/html/home
 # Ana sayfa her açılışta imajdaki sürümle güncellenir (Pi'de install-homepage.sh'yi elle çalıştırmakla aynı).
 # The homepage is refreshed from the image on every start (same as running install-homepage.sh on the Pi).
-/opt/has/scripts/install-homepage.sh >/dev/null
+HAS_SIZES=0 /opt/has/scripts/install-homepage.sh >/dev/null  # boyutlar arka planda / sizes in the background
 # Disk sağlığı (dolu, salt okunur, dosya sistemi hatası) ana sayfadaki uyarı için disk.json'a; Pi'deki
 # has-disk-health.timer gibi açılışta ve 6 saatte bir. / Disk health (full, read-only, filesystem errors) goes to
 # disk.json for the homepage warning; at start and every 6 hours, like has-disk-health.timer on the Pi.
-( while :; do /opt/has/scripts/disk-health.sh >/dev/null 2>&1; sleep 21600; done ) &
+# Kesin ZIM boyutları da (Kiwix kataloğu, internet varsa) / the exact ZIM sizes too (Kiwix catalog, when online)
+( while :; do /opt/has/scripts/disk-health.sh >/dev/null 2>&1; /opt/has/scripts/catalog-sizes.sh >/dev/null 2>&1; sleep 21600; done ) &
 # Kütüphane yoksa var olan ZIM'lerden oluştur (ilk açılış ya da elle kopyalanmış ZIM'ler).
 # Build the library from existing ZIMs if it is missing (first start or ZIMs copied by hand).
 [ -s "$LIB" ] || kiwix-library

@@ -17,5 +17,7 @@ fi
 cp "$SRC"/*.html "$SRC"/*.js "$DST/"
 # Ana sayfa yalnız kurulu servisleri (harita, Kolibri, yönetim) gösterir / the homepage only lists installed services
 "$(dirname "$0")/services.sh"
+# Kesin ZIM boyutları (internet yoksa atlanır) / exact ZIM sizes (skipped without internet)
+[ "${HAS_SIZES:-1}" = 1 ] && { "$(dirname "$0")/catalog-sizes.sh" || true; }
 echo "Ana sayfa kuruldu / homepage installed: http://box.lan/home"
 echo "Geri almak için / to restore: sudo cp $DST/index.html.iiab-original $DST/index.html"

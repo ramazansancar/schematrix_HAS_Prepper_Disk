@@ -142,6 +142,8 @@ while read -r folder prefix _; do
 done < "$CONF"
 
 echo ">> Kiwix kütüphanesi güncelleniyor / rebuilding Kiwix library"
+# İndirilen katalogla kesin boyutları güncelle (tam content.conf) / refresh exact sizes from the downloaded catalog (full content.conf)
+[ -n "$CAT" ] && CATALOG_FILE="$CAT" "$(dirname "$0")/catalog-sizes.sh" >/dev/null 2>&1
 KIWIX_LIB_CMD="${KIWIX_LIB_CMD:-iiab-make-kiwix-lib}"
 if command -v "$KIWIX_LIB_CMD" >/dev/null; then
   "$KIWIX_LIB_CMD" || {

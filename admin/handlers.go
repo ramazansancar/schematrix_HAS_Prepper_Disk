@@ -273,7 +273,11 @@ type contentItem struct {
 	Installed string `json:"installed,omitempty"`
 	Size      int64  `json:"size,omitempty"`
 	Lang      string `json:"lang"`
-	line      string
+	// Kiwix kataloğundaki en yeni dosya ve kesin boyutu (sizes.json, scripts/catalog-sizes.sh)
+	// newest file in the Kiwix catalog and its exact size (sizes.json, scripts/catalog-sizes.sh)
+	Latest     string `json:"latest,omitempty"`
+	LatestSize int64  `json:"latestSize,omitempty"`
+	line       string
 }
 
 // langOf ZIM adının ikinci parçasını dil kodu sayar (wikipedia_tr_all_maxi → tr, zimgit-water_en → en,
@@ -359,6 +363,20 @@ func (a *app) status(w http.ResponseWriter, r *http.Request) {
 			if strings.HasPrefix(z.Name, items[i].Prefix+"_") {
 				items[i].Installed, items[i].Size = z.Name, z.Size
 			}
+		}
+	}
+	var sizes struct {
+		Items map[string]struct {
+			File  string `json:"file"`
+			Bytes int64  `json:"bytes"`
+		} `json:"items"`
+	}
+	if b, err := os.ReadFile(filepath.Join(a.cfg.library, "www", "html", "home", "sizes.json")); err == nil {
+		json.Unmarshal(b, &sizes)
+	}
+	for i := range items {
+		if s, ok := sizes.Items[items[i].Prefix]; ok {
+			items[i].Latest, items[i].LatestSize = s.File, s.Bytes
 		}
 	}
 	var services map[string]any

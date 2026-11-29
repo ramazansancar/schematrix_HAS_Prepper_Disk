@@ -42,6 +42,8 @@
   .ct .c-chk{width:32px} .ct .c-item{width:32%} .ct .c-dev{width:26%} .ct .c-act{width:84px}
   /* Dar ekranda Not sütunu gizli; not içerik adının altında / on narrow screens the note sits under the item name */
   .note-s{display:none;margin-top:3px}
+  .newver{color:#8a4b00;font-weight:bold}
+  html[data-theme="dark"] .newver{color:#ffc078}
   /* Koyu tema (data-theme="dark", başta seçilir) / dark theme */
   html[data-theme="dark"] body{background:#1b1f23;color:#e6e6e6}
   html[data-theme="dark"] .wrap,html[data-theme="dark"] dialog{background:#23292f;border-color:#3a444d;color:#e6e6e6}
@@ -248,7 +250,7 @@ async function refresh(){
       <table class="ct"><thead><tr><th class="c-chk"></th><th class="c-item">${t("item")}</th><th class="hide-s">${t("note")}</th><th class="c-dev">${t("onDevice")}</th><th class="c-act"></th></tr></thead><tbody>
       ${items.map(c => `<tr>
         <td><input type="checkbox" aria-label="${esc(c.prefix)}" data-prefix="${esc(c.prefix)}" data-file="${esc(c.installed || "")}"${keep.has(c.prefix) ? " checked" : ""}></td>
-        <td><b>${brk(c.prefix)}</b><div class="small">${esc(c.folder)}</div>${c.note ? `<div class="small note-s">${esc(c.note)}</div>` : ""}</td>
+        <td><b>${brk(c.prefix)}</b><div class="small">${esc(c.folder)}${c.latestSize ? ` · ${t("latest")}: ${mb(c.latestSize)}` : ""}</div>${c.installed && c.latest && c.latest !== c.installed ? `<div class="small newver">${t("newVersion")}: ${brk(c.latest)}</div>` : ""}${c.note ? `<div class="small note-s">${esc(c.note)}</div>` : ""}</td>
         <td class="hide-s small">${esc(c.note)}</td>
         <td>${c.installed ? `<span class="ok">${brk(c.installed)}</span><div class="small">${mb(c.size)}</div>` : `<span class="small">${t("no")}</span>`}</td>
         <td>${c.installed ? `<button data-del="${esc(c.installed)}">${t("del")}</button>` : ""}</td></tr>`).join("")}
