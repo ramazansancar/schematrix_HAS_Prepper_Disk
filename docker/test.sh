@@ -267,6 +267,15 @@ req GET /job; expect "girişsiz iş durumu reddedilir / job needs login" 401 log
 req POST /verify '{}'; expect "girişsiz doğrulama reddedilir / verify needs login" 401 login_required
 req POST /download "{\"prefixes\":[\"$ZIM\"]}"; expect "girişsiz indirme reddedilir / download needs login" 401 login_required
 req POST /delete '{"file":"x.zim","password":"x"}'; expect "girişsiz silme reddedilir / delete needs login" 401 login_required
+req POST /job/stop '{}'; expect "girişsiz durdurma reddedilir / stop needs login" 401 login_required
+# Yanlış yöntem 405, bilinmeyen uç 404, 64 KB'tan büyük gövde 413 (nginx) / wrong method 405, unknown endpoint 404, body over 64 KB 413 (nginx)
+for p in /delete /download /verify /job/stop; do
+  check "GET $p reddedilir / is refused (405)" test "$(code "$API$p")" = 405
+done
+check "bilinmeyen uç / unknown endpoint 404" test "$(code "$API/yok")" = 404
+# Gövde dosyadan: Windows'ta komut satırı 32 KB ile sınırlı / body from a file: the command line is limited to 32 KB on Windows
+printf '{"user":"%s"}' "$(head -c 70000 /dev/zero | tr '\0' a)" >"$WORK/big.json"
+check "64 KB'tan büyük gövde / body over 64 KB (413)" test "$(code -X POST -H 'Content-Type: application/json' --data-binary @"$WORK/big.json" "$API/login")" = 413
 CODE=$(docker logs "$NAME" 2>&1 | sed -n 's/.*first-run setup code: //p' | tail -1 | tr -d '\r')
 check "setup-code komutu kayıttakiyle aynı / CLI matches the log" test "$(docker exec "$NAME" has-admin setup-code | tr -d '\r')" = "$CODE"
 req POST /setup "{\"code\":\"yanlis\",\"user\":\"$ADMIN\",\"password\":\"$PASS\"}"; expect "yanlış kurulum kodu / wrong setup code" 403 wrong_setup_code

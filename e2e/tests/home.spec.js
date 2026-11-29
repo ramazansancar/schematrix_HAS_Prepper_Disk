@@ -20,6 +20,46 @@ test.describe('ana sayfa / homepage', () => {
     await expect(page.locator('a[data-service="maps"]')).toBeHidden();
   });
 
+  test('kurulu olmayan servis ve kitap bağlantısız / services and books not installed have no link', async ({
+    page,
+  }) => {
+    await page.goto('/home/');
+    await page.click('[data-lang="tr"]');
+    // Harita bu imajda yok / no map in this image
+    const map = page.locator('#forums tr', { hasText: 'Dünya Haritası' });
+    await expect(map).toHaveCount(1);
+    await expect(map.locator('a.fname')).toHaveCount(0);
+    await expect(map).toContainText('Henüz yüklenmedi');
+    // Türkçe Vikipedi indirilmedi / Turkish Wikipedia is not downloaded
+    const wiki = page.locator('#forums tr', { hasText: 'Vikipedi (Türkçe)' });
+    await expect(wiki.locator('a.fname')).toHaveCount(0);
+    await expect(wiki).toContainText('Henüz yüklenmedi');
+  });
+
+  test('disk uyarısı yalnız sorun varken / the disk warning only when there is a problem', async ({ page }) => {
+    await page.goto('/home/');
+    await expect(page.locator('#forums td.cat').first()).toBeVisible();
+    await expect(page.locator('#disk')).toBeHidden();
+    await page.route('**/home/disk.json', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: '{"warnings":["/library %95 dolu / 95% full"]}',
+      }),
+    );
+    await page.reload();
+    await expect(page.locator('#disk')).toBeVisible();
+    await expect(page.locator('#disk')).toContainText('%95 dolu');
+  });
+
+  test('boş arama bir yere gitmez / an empty search goes nowhere', async ({ page }) => {
+    await page.goto('/home/');
+    await page.fill('#q', '   ');
+    await page.press('#q', 'Enter');
+    await page.waitForTimeout(500);
+    await expect(page).toHaveURL(/\/home\/$/);
+  });
+
   test('aramada kurulu kitaplar, arama okuyucuda açılır / installed books in search, results open in the reader', async ({
     page,
   }) => {
@@ -110,6 +150,19 @@ test.describe('acil sayfası / emergency page', () => {
     await page.click('[data-lang="tr"]');
     await expect(page.locator('.l-tr .alarm')).toBeVisible();
     expect(errors).toEqual([]);
+  });
+
+  test('yazdırırken dil, tema ve içindekiler gizli / printing hides language, theme and contents', async ({ page }) => {
+    await page.goto('/home/acil.html');
+    await page.click('[data-lang="tr"]');
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.locator('.lang')).toBeHidden();
+    await expect(page.locator('.l-tr .toc')).toBeHidden();
+    await expect(page.locator('.crumb')).toBeHidden();
+    // İçerik ve kaynaklar basılır / the content and sources are printed
+    await expect(page.locator('.l-tr .alarm')).toBeVisible();
+    await expect(page.locator('.l-tr td.src').first()).toBeVisible();
+    await expect(page.locator('.l-en')).toBeHidden();
   });
 
   test('ana sayfadan açılır / opens from the homepage', async ({ page }) => {

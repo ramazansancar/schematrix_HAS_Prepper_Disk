@@ -215,6 +215,90 @@ test.describe('yönetim paneli / admin panel', () => {
     for (const f of files) await expect(page.locator(`button[data-del="${f}"]`)).toBeVisible();
   });
 
+  test('iş yokken durdur ve satır durumları gizli / without a running job, Stop and row status are hidden', async ({
+    page,
+  }) => {
+    await page.route('**/admin/api/job', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: '{"name":"","running":false,"exitCode":0,"lines":[]}',
+      }),
+    );
+    await openPanel(page);
+    await expect(page.locator('#stop')).toBeHidden();
+    const rows = page.locator('[data-jobst]');
+    for (let i = 0; i < (await rows.count()); i++) await expect(rows.nth(i)).toBeHidden();
+  });
+
+  test('silmede yanlış şifre: pencere açık kalır, hata görünür / wrong password on delete: the dialog stays, the error shows', async ({
+    page,
+  }) => {
+    test.skip(!BOOKS.length, 'kitap yok / no books');
+    // Gerçek sunucuya yanlış şifre gönderilmez (ortak giriş sınırı); cevap taklit edilir.
+    // No wrong password reaches the real server (shared login limit); the answer is mocked.
+    await page.route('**/admin/api/delete', (route) =>
+      route.fulfill({
+        status: 403,
+        contentType: 'application/json',
+        body: '{"error_code":"wrong_password","message":"Wrong password."}',
+      }),
+    );
+    await openPanel(page);
+    const file = `${BOOKS[0]}.zim`;
+    await page.click(`button[data-del="${file}"]`);
+    await page.fill('#confirmPw', 'yanlis-sifre-123');
+    await page.click('#confirmOk');
+    await expect(page.locator('#confirmErr')).toBeVisible();
+    await expect(page.locator('#confirmErr')).toHaveText('Şifre yanlış.');
+    await expect(page.locator('#confirm')).toBeVisible();
+    await expect(page.locator('#confirmPw')).toHaveValue('');
+    await page.click('#confirmCancel');
+    await expect(page.locator(`button[data-del="${file}"]`)).toBeVisible();
+  });
+
+  test('kurulum formu: şifreler aynı değilse istek gitmez / setup form: mismatched passwords send nothing', async ({
+    page,
+  }) => {
+    let sent = 0;
+    await page.route('**/admin/api/session', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: '{"setup":true,"user":""}' }),
+    );
+    await page.route('**/admin/api/setup', (route) => {
+      sent++;
+      return route.fulfill({ status: 500, contentType: 'application/json', body: '{}' });
+    });
+    await page.goto('/admin/');
+    await page.click('[data-lang="tr"]');
+    await expect(page.locator('#setup')).toBeVisible();
+    await expect(page.locator('#login')).toBeHidden();
+    await expect(page.locator('#panel')).toBeHidden();
+    await page.fill('#setup input[name="code"]', 'abcde-12345');
+    await page.fill('#setup input[name="user"]', 'deneme');
+    await page.fill('#setup input[name="password"]', 'sifre-0000000001');
+    await page.fill('#setup input[name="password2"]', 'sifre-0000000002');
+    await page.locator('#setup button').first().click();
+    await expect(page.locator('#err')).toHaveText('Şifreler aynı değil.');
+    expect(sent).toBe(0);
+  });
+
+  test('oturum düşerse giriş ekranına döner / an expired session returns to the login form', async ({ page }) => {
+    await openPanel(page);
+    await page.route('**/admin/api/status', (route) =>
+      route.fulfill({
+        status: 401,
+        contentType: 'application/json',
+        body: '{"error_code":"login_required","message":"Log in first."}',
+      }),
+    );
+    await page.route('**/admin/api/session', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: '{"setup":false,"user":""}' }),
+    );
+    await page.evaluate(() => refresh());
+    await expect(page.locator('#login')).toBeVisible();
+    await expect(page.locator('#panel')).toBeHidden();
+  });
+
   test('tema seçimi / theme choice', async ({ page }) => {
     await openPanel(page);
     await page.selectOption('#theme', 'dark');

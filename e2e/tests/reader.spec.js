@@ -11,6 +11,50 @@ const frameUrl = (page) =>
     }
   });
 
+test.describe('okuyucu, kitaplık olmadan / reader without a library', () => {
+  test('Kiwix kataloğu yoksa mesaj, çerçeve gizli / no Kiwix catalog: a message, no frame', async ({ page }) => {
+    await page.route('**/kiwix/catalog/**', (route) => route.abort());
+    await page.goto('/home/reader.html');
+    await expect(page.locator('#msg')).toBeVisible();
+    await expect(page.locator('#msg')).toHaveText(/Kütüphaneye ulaşılamadı|Could not reach the library/);
+    await expect(page.locator('#frame')).toBeHidden();
+  });
+
+  test('cihazda kitap yoksa mesaj, dil seçimi gizli / no books: a message, no language picker', async ({ page }) => {
+    await page.route('**/kiwix/catalog/**', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/atom+xml',
+        body: '<feed xmlns="http://www.w3.org/2005/Atom"></feed>',
+      }),
+    );
+    await page.goto('/home/reader.html');
+    await expect(page.locator('#msg')).toHaveText(/henüz kaynak yok|No sources on this device/);
+    await expect(page.locator('#frame')).toBeHidden();
+    await expect(page.locator('#slang')).toBeHidden();
+  });
+
+  test('tek dilde kitap: dil seçimi gizli, aramada filtre yok / one language: no picker, no filter', async ({
+    page,
+  }) => {
+    test.skip(!BOOKS.length, 'kitap yok / no books');
+    const b = BOOKS[0];
+    const feed = `<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Tek kitap</title><language>tur</language>
+      <link type="text/html" href="/kiwix/content/${b}"/></entry></feed>`;
+    await page.route('**/kiwix/catalog/**', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/atom+xml', body: feed }),
+    );
+    await page.goto(`/home/reader.html#${b}`);
+    await expect.poll(() => frameUrl(page)).toContain(`/kiwix/content/${b}`);
+    await page.selectOption('#books', '');
+    await expect(page.locator('#slang')).toBeHidden();
+    await page.fill('#q', 'a');
+    await page.press('#q', 'Enter');
+    await expect.poll(() => frameUrl(page)).toMatch(/\/kiwix\/search\?/);
+    expect(await frameUrl(page)).not.toContain('books.filter.lang');
+  });
+});
+
 test.describe('okuyucu / reader', () => {
   test.beforeEach(() => test.skip(!BOOKS.length, 'kitap yok / no books (prepare.sh)'));
 
