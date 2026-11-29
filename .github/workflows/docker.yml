@@ -92,8 +92,37 @@ jobs:
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      # Raporun adı ve environment.txt: hangi işletim sistemi, Docker ve mimaride denendiği.
+      # Report name and environment.txt: which OS, Docker and platform the test ran on.
+      - name: Ortam / environment
+        id: env
+        env:
+          SCOPE: ${{ matrix.scope }}
+          PLATFORM: ${{ matrix.platform }}
+          QEMU: ${{ matrix.qemu }}
+        run: |
+          . /etc/os-release
+          docker_v=$(docker version -f '{{.Server.Version}}')
+          containerd_v=$(docker version -f '{{range .Server.Components}}{{if eq .Name "containerd"}}{{.Version}}{{end}}{{end}}')
+          mkdir -p "$RUNNER_TEMP/report"
+          {
+            echo "platform:   $PLATFORM (QEMU: $QEMU)"
+            echo "runner:     $PRETTY_NAME, $(uname -m), kernel $(uname -r), image ${ImageOS:-?} ${ImageVersion:-?}"
+            echo "docker:     $docker_v, containerd $containerd_v"
+            echo "buildx:     $(docker buildx version)"
+            echo "go (build): $(sed -n 's/^FROM .*golang:\([^ ]*\).*/\1/p' docker/Dockerfile)"
+            echo "commit:     $GITHUB_SHA ($GITHUB_REF_NAME, $GITHUB_EVENT_NAME)"
+            echo "run:        $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } | tee "$RUNNER_TEMP/report/environment.txt"
+          echo "artifact=has-disk-${SCOPE}-${ID}${VERSION_ID}-docker${docker_v}" >> "$GITHUB_OUTPUT"
+
       - name: Derle / build
+        id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          # Adı okunmayan .dockerbuild kayıtları yüklenmesin; özet yine yazılır.
+          # Do not upload the opaque .dockerbuild records; the summary is still written.
+          DOCKER_BUILD_RECORD_UPLOAD: 'false'
         with:
           context: .
           file: docker/Dockerfile
@@ -104,13 +133,30 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.scope }}
           cache-to: type=gha,scope=${{ matrix.scope }},mode=max
 
+      # İmajın içindeki sürümler ve paket listesi rapora / versions and package list inside the image
+      - name: İmaj bilgisi / image details
+        if: steps.build.outcome == 'success'
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          r="$RUNNER_TEMP/report"
+          {
+            docker image inspect has-disk:ci -f 'image:      {{.Id}}, {{.Size}} bytes, {{.Os}}/{{.Architecture}}'
+            docker run --rm --platform "$PLATFORM" --entrypoint sh has-disk:ci -c '
+              echo "alpine:     $(cat /etc/alpine-release)"
+              echo "kiwix:      $(kiwix-serve --version 2>&1 | head -1)"
+              echo "nginx:      $(nginx -v 2>&1 | sed "s/^nginx version: //")"
+              echo "musl:       $(apk info -v 2>/dev/null | grep "^musl-[0-9]")"'
+          } | tee -a "$r/environment.txt"
+          docker run --rm --platform "$PLATFORM" --entrypoint apk has-disk:ci info -v | sort > "$r/packages.txt"
+
       - name: İmaj testi / image test
         env:
           HAS_TEST_TIMEOUT: '600'
-          HAS_TEST_LOGS: ${{ runner.temp }}/container.log
+          HAS_TEST_LOGS: ${{ runner.temp }}/report/container.log
           PLATFORM: ${{ matrix.platform }}
           DOWNLOAD: ${{ matrix.full && '1' || '' }}
-        run: bash docker/test.sh has-disk:ci --platform "$PLATFORM" ${DOWNLOAD:+--download}
+        run: bash docker/test.sh has-disk:ci --platform "$PLATFORM" ${DOWNLOAD:+--download} 2>&1 | tee "$RUNNER_TEMP/report/test.txt"
 
       - name: compose ile açılış / start with compose
         if: matrix.full
@@ -120,17 +166,23 @@ jobs:
           export HAS_PORT=18091 HAS_LIBRARY="$RUNNER_TEMP/compose-library"
           docker compose -p has-ci up -d --no-build --pull never --wait --wait-timeout 240
           curl -fsS -o /dev/null http://127.0.0.1:18091/home/
-          curl -fsS http://127.0.0.1:18091/admin/api/session | grep -q '"setup":true'
+          session=$(curl -fsS http://127.0.0.1:18091/admin/api/session)
+          [[ $session == *'"setup":true'* ]]
           test -s "$HAS_LIBRARY/www/html/home/services.json"
-          docker compose -p has-ci logs
+          docker compose -p has-ci logs > "$RUNNER_TEMP/report/compose.log" 2>&1
           docker compose -p has-ci down
 
-      - name: Kayıtlar / logs
-        if: failure()
+      # Her işte rapor: environment.txt (işletim sistemi, Docker, imaj sürümleri), packages.txt, test.txt,
+      # container.log. Adında mimari, işletim sistemi ve Docker sürümü var.
+      # A report from every job: environment.txt (OS, Docker, image versions), packages.txt, test.txt,
+      # container.log. Its name carries the platform, OS and Docker version.
+      - name: Rapor / report
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: container-log-${{ matrix.scope }}
-          path: ${{ runner.temp }}/container.log
+          name: ${{ steps.env.outputs.artifact || format('has-disk-{0}', matrix.scope) }}
+          path: ${{ runner.temp }}/report/
+          retention-days: 14
           if-no-files-found: ignore
 
   publish:
@@ -174,6 +226,8 @@ jobs:
       # Uses the test jobs' cache: the layers that were tested are the ones published.
       - name: Tüm mimariler / all platforms
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: 'false'
         with:
           context: .
           file: docker/Dockerfile
